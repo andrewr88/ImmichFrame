@@ -186,7 +186,8 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     /// </summary>
     private async Task<(FileResponse response, string fileName, string ContentType)> RequestImage(Guid id, CancellationToken ct)
     {
-        var data = await _immichApi.ViewAssetAsync(null, id, string.Empty, AssetMediaSize.Preview, null, ct);
+        // edited: true applies Immich's crop or rotation; an asset with no edits falls back to the original.
+        var data = await _immichApi.ViewAssetAsync(true, id, string.Empty, AssetMediaSize.Preview, null, ct);
 
         if (data == null)
             throw new AssetNotFoundException($"Asset {id} was not found!");

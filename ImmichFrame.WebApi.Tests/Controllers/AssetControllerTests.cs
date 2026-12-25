@@ -472,6 +472,35 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         }
 
         /// <summary>
+        /// Immich stores a crop or a rotation apart from the photo, and answers with the unedited photo
+        /// unless it is asked for the edited one. A request that leaves <c>edited</c> out succeeds all
+        /// the same, so nothing but the picture on the frame says that anything is wrong.
+        /// </summary>
+        [Test]
+        public async Task GetAsset_Image_AsksImmichForThePreviewWithItsEditsApplied()
+        {
+            // Arrange
+            var imageAssetId = Guid.NewGuid();
+            ServeImage(imageAssetId, "image/jpeg");
+            var client = _factory.CreateClient();
+            await GetSlideshowContaining(client, imageAssetId);
+
+            // Act
+            var response = await client.GetAsync($"/api/Asset/{imageAssetId}/Asset?assetType=image");
+
+            // Assert
+            response.EnsureSuccessStatusCode();
+            _mockHttpMessageHandler.Protected().Verify(
+                "SendAsync",
+                Times.Once(),
+                ItExpr.Is<HttpRequestMessage>(req =>
+                    req.RequestUri!.AbsolutePath.EndsWith($"/assets/{imageAssetId}/thumbnail") &&
+                    req.RequestUri.Query.Contains("edited=true") &&
+                    req.RequestUri.Query.Contains("size=preview")),
+                ItExpr.IsAny<CancellationToken>());
+        }
+
+        /// <summary>
         /// An asset id no account is found for is a 404 from every action that looks one up, where it
         /// was a 500. Which account holds an asset is looked up among the assets the accounts have
         /// handed out, and that lookup starts empty - after a restart, or a configuration save - while
