@@ -1,6 +1,6 @@
 # ImmichFrame Architecture
 
-A digital-photo-frame front end for an [Immich](https://immich.app/) server: an ASP.NET Core 8
+A digital-photo-frame front end for an [Immich](https://immich.app/) server: an ASP.NET Core 10
 Web API that talks to one or more Immich accounts, plus a SvelteKit single-page client that the
 API serves as static files from `wwwroot`. Everything ships as one container image.
 
@@ -11,13 +11,13 @@ API serves as static files from `wwwroot`. Everything ships as one container ima
 
 | Area | Choice | Evidence |
 | --- | --- | --- |
-| Backend | C# / .NET 8 (`net8.0`), nullable enabled, implicit usings | `Directory.Build.props`, every `*.csproj` |
+| Backend | C# / .NET 10 (`net10.0`), nullable enabled, implicit usings | `Directory.Build.props`, every `*.csproj` |
 | Backend web | ASP.NET Core (`Microsoft.NET.Sdk.Web`), controllers + Swashbuckle | `ImmichFrame.WebApi/ImmichFrame.WebApi.csproj`, `ImmichFrame.WebApi/Program.cs` |
 | NuGet | Central Package Management (versions pinned in one file, `PackageReference` carries no version) | `Directory.Packages.props` |
-| Settings store | EF Core 8 + SQLite: one settings document in `immichframe.db` in the configuration directory | `ImmichFrame.WebApi/Database/`, `Services/SettingsService.cs` |
+| Settings store | EF Core 10 + SQLite: one settings document in `immichframe.db` in the configuration directory | `ImmichFrame.WebApi/Database/`, `Services/SettingsService.cs` |
 | Frontend | SvelteKit 2 / Svelte 5, TypeScript, Vite 7, Tailwind 4 (`@tailwindcss/postcss`), `adapter-static` (SPA, `ssr = false`, `prerender = true`) | `immichFrame.Web/package.json`, `svelte.config.js`, `src/routes/+layout.ts` |
 | Docs site | Docusaurus 3 + React 19 | `docs/package.json` |
-| Containers | Multi-stage `Dockerfile` (dotnet sdk → publish → node build → `aspnet:8.0-jammy` final, non-root UID 1000) | `/Dockerfile` |
+| Containers | Multi-stage `Dockerfile` (dotnet sdk → publish → node build → `aspnet:10.0-noble` final, non-root UID 1000) | `/Dockerfile` |
 | Compose | Prod and dev compose files | `docker/docker-compose.yml`, `docker/docker-compose.dev.yml` |
 | CI | GitHub Actions: tests on every push/PR, CodeQL, multi-arch image publish on `v*` tags, GH Pages docs deploy | `.github/workflows/*` |
 | Test stack | NUnit 4 + NUnit.Analyzers + Moq; `AwesomeAssertions` and `Microsoft.AspNetCore.Mvc.Testing` in the WebApi tests only. Frontend: Vitest 5, colocated `src/**/*.test.ts` over plain TS modules in a node environment (no DOM) | test `*.csproj` files, `immichFrame.Web/vitest.config.ts` |
@@ -239,7 +239,7 @@ make docker-build-prod
 make docker-prod
 ```
 
-CI (`.github/workflows/test.yml`) runs exactly the two `dotnet test` invocations on .NET 8.0.x for
+CI (`.github/workflows/test.yml`) runs exactly the two `dotnet test` invocations on .NET 10.0.x for
 every push and PR on every branch. **Frontend lint/check/test is not run in CI** — run them locally.
 
 ## Project structure hotspots

@@ -111,10 +111,10 @@ builder.Services.AddDbContextFactory<SettingsDbContext>((srv, options) =>
 builder.Services.AddSingleton<SettingsService>();
 
 // The keys that sign the admin session cookie and the OpenID Connect handshake's state. Left to the
-// framework they go under the home directory of the user ImmichFrame runs as, which in the container
-// is "/" and not writable by that user - so the key ring was kept in memory, and every restart signed
-// every administrator out and failed any sign-in still under way. They are kept in the configuration
-// directory instead, beside the settings database, which an installation already persists.
+// framework they go under the home directory of the user ImmichFrame runs as, which a container does
+// not persist - so every new one would start a key ring of its own, sign every administrator out and
+// fail any sign-in still under way. They are kept in the configuration directory instead, beside the
+// settings database, which an installation already persists.
 //
 // Read from ConfigLocation, as the database is, so that a host given another directory - a test's -
 // keeps its keys there too. The application is named because the default name is the content root's
@@ -141,9 +141,9 @@ builder.Services.AddSingleton<AdminConfigService>();
 builder.Services.AddHttpClient(); // Ensures IHttpClientFactory is available
 
 // The factory's request logging, shown whenever LOG_LEVEL is Debug or lower, writes each request's
-// full URL and, at Trace, every request header - and in .NET 8 redacts neither. So a client whose URL
-// or headers carry a secret is registered by name below and told what to keep out of the log; created
-// with no name, or a name registered nowhere, it logs all of it.
+// URL and, at Trace, its headers. As of .NET 10 it redacts the query and, for a client that names no
+// headers to redact, every header's value - but never the path. So a client whose URL or headers
+// carry a secret is registered by name below and told what to keep out of the log.
 
 // The headers an Immich client authenticates with. Redacted, they are logged as '*', and the request
 // line, its timing and the header names still reach the log.
@@ -192,7 +192,7 @@ builder.Services.AddSingleton<AdminImmichAccounts>();
 
 // Webhook notifications get a client of their own, so their timeout touches no other client - and it
 // logs nothing: the factory's request logging, shown whenever LOG_LEVEL is Debug or lower, writes each
-// request's full URL, and a webhook URL commonly carries its secret in its path.
+// request's URL with its path whole, which is where a webhook URL commonly carries its secret.
 builder.Services.AddHttpClient(WebhookHelper.HttpClientName, client => client.Timeout = WebhookHelper.RequestTimeout)
     .RemoveAllLoggers();
 
@@ -265,7 +265,7 @@ builder.Services.AddSingleton<IAuthorizationHandler, AdminAllowlistHandler>();
 if (adminOidcOptions.TrustProxyHeaders)
 {
     // ASP.NET ignores X-Forwarded-* unless the hop they arrived from is listed in KnownProxies or
-    // KnownNetworks, and the defaults trust only loopback - which is not where a container sees its
+    // KnownIPNetworks, and the defaults trust only loopback - which is not where a container sees its
     // reverse proxy - so both lists are cleared. That is exactly why this is opt-in and off by
     // default: with it enabled and no proxy in front, any client can forge X-Forwarded-Proto and
     // X-Forwarded-Host and so choose the scheme and host the OpenID Connect redirect_uri is built
@@ -273,7 +273,7 @@ if (adminOidcOptions.TrustProxyHeaders)
     builder.Services.Configure<ForwardedHeadersOptions>(options =>
     {
         options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
     });
 }

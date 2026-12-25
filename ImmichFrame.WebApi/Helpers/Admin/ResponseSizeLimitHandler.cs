@@ -39,15 +39,16 @@ internal sealed class ResponseTooLargeException(long limit, long? declared)
 /// </para>
 /// <para>
 /// The buffering is a loop of this handler's own rather than <c>HttpContent.LoadIntoBufferAsync</c>,
-/// which would enforce the cap for us but on .NET 8 takes no token - and by the time it runs nothing
-/// else is listening for one, because SocketsHttpHandler stops watching the request's token once it
-/// has handed the headers back. Read that way, a body that stalled part-way outlived the client's
-/// timeout until the far end chose to hang up; <c>AdminImmichClientBoundsTests</c> pins the
-/// difference on a real socket. Disposing the response from a cancellation callback, the obvious
-/// patch, does end that read, but only through the connection's drain - up to two seconds late - and
-/// by disposing a stream that is still being read, which the stream makes no promise to survive. A
-/// read given the token is the cancellation the framework actually supports: it closes the
-/// connection under the read at once.
+/// which would enforce the cap for us but, when this was written, took no token; .NET 10 has an
+/// overload that does. The token is needed because by the time the body is read nothing else is
+/// listening for one: SocketsHttpHandler stops watching the request's token once it has handed the
+/// headers back. Read without it, a body that stalled part-way outlived the client's timeout until
+/// the far end chose to hang up; <c>AdminImmichClientBoundsTests</c> pins the difference on a real
+/// socket. Disposing the response from a cancellation callback, the obvious patch, does end that
+/// read, but only through the connection's drain - up to two seconds late - and by disposing a
+/// stream that is still being read, which the stream makes no promise to survive. A read given the
+/// token is the cancellation the framework actually supports: it closes the connection under the
+/// read at once.
 /// </para>
 /// </summary>
 internal sealed class ResponseSizeLimitHandler(long _maxBytes) : DelegatingHandler

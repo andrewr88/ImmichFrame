@@ -24,6 +24,9 @@ namespace ImmichFrame.WebApi.Tests.Services;
 [TestFixture]
 public class SettingsServiceTests
 {
+    // Turns a hang into a failure rather than a stalled run.
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(10);
+
     // Three documents a test can tell apart in the store. Not valid settings, and not meant to be:
     // the store keeps text, and nothing here binds it.
     private const string Stored = """{ "General": { "Interval": 1 } }""";
@@ -176,6 +179,34 @@ public class SettingsServiceTests
             Assert.That(ours.LoadCatalog().Default.Accounts.Select(account => account.ApiKey),
                 Is.EqualTo(new[] { "base-api-key" }));
         });
+    }
+
+    /// <summary>
+    /// A process killed while holding EF's migrations lock. The lock is a row in the database, so it
+    /// outlives the process, and EF waits for it to go for as long as it is there. A start with nothing
+    /// to migrate has no need of it, and must not wait.
+    /// </summary>
+    [Test]
+    public async Task InitializeAsync_MigrationsLockLeftByAKilledProcess_StartsOnTheStoredSettings()
+    {
+        // Arrange - an up-to-date database, and the row EF holds its lock with
+        var killed = await Started();
+        killed.Save(Stored, ConfigFormat.Json, 0);
+
+        using (var connection = new SqliteConnection(ConnectionString()))
+        {
+            connection.Open();
+            using var takeLock = connection.CreateCommand();
+            takeLock.CommandText =
+                """INSERT INTO "__EFMigrationsLock" ("Id", "Timestamp") VALUES (1, '2026-01-01 00:00:00+00:00')""";
+            takeLock.ExecuteNonQuery();
+        }
+
+        // Act
+        var store = await Started().WaitAsync(WaitLimit);
+
+        // Assert
+        Assert.That(store.Read(), Is.EqualTo(new StoredSettings(Stored, ConfigFormat.Json, 1)));
     }
 
     /// <summary>A store whose database has been migrated, as a process has by the time it serves anything.</summary>

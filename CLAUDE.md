@@ -150,7 +150,7 @@ rewritten for this stack — 13 classes, each tagged `(C#)`, `(frontend)` or
 walks as its security lens.
 
 Requires `sqlite3`, `jq`, `curl`, `unzip`, `node` and `npm` on PATH, plus the
-.NET 8 SDK. `make audit-tools` needs `curl`/`unzip` to fetch `roslynator` and
+.NET 10 SDK. `make audit-tools` needs `curl`/`unzip` to fetch `roslynator` and
 the `Roslynator.Analyzers` assemblies — the CLI package ships none, so without
 them Roslynator's own `RCS*` rules never load and the scan reports only the
 analyzers the projects already reference.

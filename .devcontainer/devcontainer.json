@@ -5,9 +5,9 @@
   // other devcontainer on this machine uses. docker-compose.yml holds what the repo needs;
   // the override holds what the developer's machine provides.
   //
-  // The image itself is a thin layer over mcr.microsoft.com/devcontainers/dotnet:1-8.0-bookworm
-  // that drops a broken apt source; see the Dockerfile. The tag floats within .NET 8 - pin it
-  // to a digest if you want builds reproducible across months rather than across machines.
+  // The image itself is a thin layer over mcr.microsoft.com/devcontainers/dotnet:3-10.0-noble
+  // that adds tmux, sqlite3 and Claude Code; see the Dockerfile. The tag floats within .NET 10 -
+  // pin it to a digest if you want builds reproducible across months rather than across machines.
   "dockerComposeFile": ["docker-compose.yml", "docker-compose.override.yml"],
   "service": "app",
   "workspaceFolder": "/workspace",

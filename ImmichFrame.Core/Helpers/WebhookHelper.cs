@@ -10,7 +10,7 @@ public static class WebhookHelper
     /// <summary>
     /// The named <c>HttpClient</c> notifications go out on, configured in <c>Program.cs</c>: bounded by
     /// <see cref="RequestTimeout"/>, and without the factory's request logging, which writes each
-    /// request's full URL into the log - and a webhook URL commonly carries its secret in its path.
+    /// request's URL path into the log - and a webhook URL commonly carries its secret in its path.
     /// </summary>
     public const string HttpClientName = "WebhookClient";
 

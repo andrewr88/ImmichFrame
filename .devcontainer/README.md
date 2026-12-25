@@ -17,7 +17,7 @@ The repo is mounted at **`/workspace`**, not `/workspaces/ImmichFrame`.
 
 | Tool       | Version | Why                                                          |
 | ---------- | ------- | ------------------------------------------------------------ |
-| .NET SDK   | 8.0     | `<TargetFramework>` in `Directory.Build.props`                 |
+| .NET SDK   | 10.0    | `<TargetFramework>` in `Directory.Build.props`                 |
 | Node.js    | 22      | matches the frontend build stage in the production `Dockerfile` |
 | make       | 4.3     | every documented entry point is a `make` target (in base image) |
 | gh         | latest  | fork workflow (syncing `main`, opening PRs into `custom`)      |
@@ -67,20 +67,20 @@ Alternatively, set `IMMICHFRAME_CONFIG_PATH` to a directory holding a `Settings.
 
 ## The dev loop
 
-Run the two halves in separate terminals:
+Run the two halves in separate terminals, the web half first:
 
 ```bash
-make dev                              # API on http://localhost:5217, Swagger at /swagger
 npm --prefix immichFrame.Web run dev  # web on http://localhost:5173
+make dev                              # API on http://localhost:5217, Swagger at /swagger
 ```
 
 Open **5173** — Vite proxies `/api` and `/static` through to 5217, so you get the whole app with
 hot reload on the frontend.
 
-Running them separately is deliberate. `make dev` alone tries to start the frontend through
-ASP.NET's SpaProxy, which is configured to wait for `https://localhost:5173` while Vite serves
-plain HTTP; the API still comes up fine, but the proxy sits there polling. Two terminals sidesteps
-it entirely.
+The order matters because of ASP.NET's SpaProxy. It expects Vite on `http://localhost:5173`, and if
+nothing answers there when `make dev` starts, it starts Vite itself - so one you start afterwards
+finds the port taken and moves to the next. That also means `make dev` alone runs both halves, with
+their logs in one terminal, and redirects a browser that opens 5217 to Vite.
 
 ## Other targets
 
@@ -97,11 +97,9 @@ make api            # regenerate the TS API client — needs `make dev` running 
 ## Notes
 
 - Ports 5217, 5173 and 3000 are forwarded automatically.
-- The `Dockerfile` exists for one reason: the base image ships an apt source for yarn signed by a
-  key it no longer carries, which makes `apt-get update` fail and takes every package-installing
-  feature down with it. Removing that source has to happen in a Dockerfile, because features are
-  layered on top of the built image. Everything else the container needs is either already in the
-  base image (.NET 8, make, git, gcc) or arrives as a feature.
+- The `Dockerfile` adds what neither the base image nor a feature brings: `tmux`, `sqlite3` and
+  Claude Code. Everything else the container needs is either already in the base image (.NET 10,
+  make, git, gcc) or arrives as a feature.
 - The Docker socket bind is written out in `docker-compose.yml` even though the
   `docker-outside-of-docker` feature declares the same bind itself. Compose merges volume lists
   by target path, so the duplicate collapses rather than conflicting, and a bare

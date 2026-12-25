@@ -69,8 +69,8 @@ public class WebhookTests
     /// <summary>
     /// The client notifications go out on is registered in <c>Program.cs</c>, away from the helper
     /// that relies on it, so what it is registered with is pinned here: a timeout of its own, and none
-    /// of the factory's request logging - which writes each request's full URL, the secret a webhook
-    /// URL commonly carries in its path included.
+    /// of the factory's request logging - which writes each request's URL, the secret a webhook URL
+    /// commonly carries in its path included.
     /// </summary>
     [Test]
     public async Task WebhookHttpClient_IsBoundedAndKeepsTheUrlOutOfTheLog()

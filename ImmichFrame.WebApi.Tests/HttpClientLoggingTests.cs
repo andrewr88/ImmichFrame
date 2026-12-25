@@ -18,10 +18,11 @@ namespace ImmichFrame.WebApi.Tests;
 /// <summary>
 /// What the log shows of the requests ImmichFrame sends once <c>LOG_LEVEL</c> is lowered to report a
 /// problem. At Debug or lower <c>IHttpClientFactory</c>'s request logging reaches the log: each
-/// request's full URL, and at Trace every request header - redacting neither in this version. So each
-/// client's registration in <c>Program.cs</c> is what decides whether a secret carried in a URL or a
-/// header reaches the log, and the clients are exercised here as the host registers them, through the
-/// code that uses them.
+/// request's URL, and at Trace every request header. The framework redacts some of it - the query, and
+/// header values unless a client names the headers to redact - but never the path. So each client's
+/// registration in <c>Program.cs</c> is what decides whether a secret carried in a URL or a header
+/// reaches the log, and the clients are exercised here as the host registers them, through the code
+/// that uses them.
 /// <para>
 /// The webhook client's share of this is pinned in <c>WebhookTests</c>.
 /// </para>

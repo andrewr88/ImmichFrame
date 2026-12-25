@@ -7,7 +7,7 @@
 # the catalog of static analyzers — lives here. The core sources exactly one
 # adapter, selected by AUDIT_ADAPTER, via `. audit/adapters/${AUDIT_ADAPTER}.sh`.
 #
-# ImmichFrame is two stacks in one repo (an ASP.NET Core 8 API plus a SvelteKit
+# ImmichFrame is two stacks in one repo (an ASP.NET Core 10 API plus a SvelteKit
 # SPA), so this is deliberately ONE composite adapter rather than one per
 # language: the core can only source a single file, and a `dotnet.sh` /
 # `svelte.sh` split would force two disjoint databases over one codebase. Hence
@@ -385,7 +385,7 @@ audit_scan_skip() {
 scan_build() {
     echo "[1/6] dotnet build..."
     if ! command -v dotnet >/dev/null 2>&1; then
-        echo "  [!] dotnet not installed — install the .NET 8 SDK"
+        echo "  [!] dotnet not installed — install the .NET 10 SDK"
         return
     fi
     BUILD_STATE=ran
@@ -469,16 +469,17 @@ scan_build() {
 scan_vulnerable() {
     echo "[2/6] dotnet list package --vulnerable..."
     if ! command -v dotnet >/dev/null 2>&1; then
-        echo "  [!] dotnet not installed — install the .NET 8 SDK"
+        echo "  [!] dotnet not installed — install the .NET 10 SDK"
         return
     fi
     VULNERABLE_STATE=ran
     raw="$TMP_DIR/vulnerable.raw"
     out="$TMP_DIR/vulnerable.json"
-    # --format json is supported by the .NET 8 SDK (verified on 8.0.415).
-    # Needs network access to query the NuGet advisory feed; when offline the
-    # command still exits cleanly with an empty report, so no findings rather
-    # than a failed scan — which is the graceful-degradation behaviour we want.
+    # --format json is supported by the .NET 10 SDK (verified on 10.0.404).
+    # Needs network access to query the NuGet advisory feed. Offline, the command
+    # answers from NuGet's HTTP cache; with nothing cached it exits 1 without any
+    # JSON, which the check below turns into a notice and no findings rather than
+    # a failed scan — which is the graceful-degradation behaviour we want.
     dotnet list package --vulnerable --include-transitive --format json \
         > "$raw" 2>"$TMP_DIR/vulnerable.err" || true
     # The SDK can prefix restore/NU* notices before the JSON document; start

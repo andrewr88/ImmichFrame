@@ -1,5 +1,5 @@
 # Stage 1: Base for building the .NET API
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:8.0 AS base-api
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS base-api
 
 COPY . /source
 WORKDIR /source/ImmichFrame.WebApi
@@ -38,7 +38,7 @@ COPY --chown=node:node ./immichFrame.Web ./
 RUN npm run build && npm prune --omit=dev
 
 # Stage 4: Final production stage
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-jammy AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS final
 
 WORKDIR /app
 
@@ -59,7 +59,9 @@ RUN mkdir -p /app/Config /app/ImageCache \
     && chown -R $APP_UID:0 /app/Config /app/ImageCache \
     && chmod -R g+w /app/Config /app/ImageCache
 
-# Set non-privileged user
-USER $APP_UID
+# Set non-privileged user. The group is spelled out because the base image has an account
+# of its own at uid 1000, whose groups - sudo among them - the process would otherwise run
+# in, instead of the root group the directories above are writable by.
+USER $APP_UID:0
 
 ENTRYPOINT ["dotnet", "ImmichFrame.WebApi.dll"]

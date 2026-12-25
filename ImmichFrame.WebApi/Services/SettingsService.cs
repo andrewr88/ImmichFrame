@@ -102,7 +102,13 @@ public class SettingsService(
         await using var db = await _dbFactory.CreateDbContextAsync();
         try
         {
-            await db.Database.MigrateAsync();
+            // Asked first, because MigrateAsync takes a lock - a row in __EFMigrationsLock - even with
+            // nothing to apply. A database that can be read but not written would then stop startup,
+            // and a lock left by a process killed while holding it would stall every later start.
+            if ((await db.Database.GetPendingMigrationsAsync()).Any())
+            {
+                await db.Database.MigrateAsync();
+            }
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteCantOpen or SqliteReadOnly)
         {

@@ -237,7 +237,7 @@ namespace ImmichFrame.WebApi.Controllers
             if (randomAsset.ThumbhashImage is { } thumbhashImage)
             {
                 byte[] byteArray = new byte[thumbhashImage.Length];
-                thumbhashImage.Read(byteArray, 0, byteArray.Length);
+                thumbhashImage.ReadExactly(byteArray);
                 thumbHashBase64 = Convert.ToBase64String(byteArray);
             }
 

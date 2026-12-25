@@ -15,10 +15,9 @@ namespace ImmichFrame.WebApi.Tests;
 
 /// <summary>
 /// Where the keys signing the admin session cookie, and the OpenID Connect handshake's state, are
-/// kept. Left to the framework they went under the home directory of the user ImmichFrame runs as -
-/// which in the container is <c>/</c>, and not writable by that user - so the key ring lived in memory
-/// and every restart signed every administrator out, and failed every sign-in that was half-way
-/// through.
+/// kept. Left to the framework they would go under the home directory of the user ImmichFrame runs as,
+/// which a container does not persist - so every new one would start a key ring of its own, sign every
+/// administrator out, and fail every sign-in that was half-way through.
 /// </summary>
 [TestFixture]
 public class DataProtectionKeyRingTests

@@ -60,24 +60,4 @@ public static class CollectionExtensionMethods
 
         return default;
     }
-
-    /// <summary>
-    /// The items of <paramref name="source"/> in a random order, by a Fisher-Yates shuffle that
-    /// makes one swap per item read: taking k of n items costs k swaps, where ordering by random
-    /// keys sorted all n. Deferred, as that sort was - <paramref name="source"/> is read, and
-    /// shuffled afresh, each time the result is enumerated - and a copy is shuffled rather than
-    /// <paramref name="source"/> itself, which can be a list every request reads.
-    /// </summary>
-    public static IEnumerable<T> Shuffle<T>(this IEnumerable<T> source)
-    {
-        var items = source.ToArray();
-
-        for (var i = 0; i < items.Length; i++)
-        {
-            var pick = Random.Shared.Next(i, items.Length);
-            (items[i], items[pick]) = (items[pick], items[i]);
-
-            yield return items[i];
-        }
-    }
 }

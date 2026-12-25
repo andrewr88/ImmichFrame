@@ -1,18 +1,15 @@
 # The .NET version has to track <TargetFramework> in Directory.Build.props.
 # This image already carries make, git and gcc.
-FROM mcr.microsoft.com/devcontainers/dotnet:1-8.0-bookworm
-
-# The image ships an apt source for yarn signed by a key it no longer has: the bundled
-# /usr/share/keyrings/yarn-archive-keyring.gpg holds 72EC...86E50310, whose signing subkeys
-# have all expired, while dl.yarnpkg.com now signs with 62D54FD4003F6525. `apt-get update`
-# therefore fails outright, and every devcontainer feature that installs a package fails
-# with it. Nothing in this repo uses yarn - both npm projects ship a package-lock.json - so
-# the source just goes. This has to precede every apt-get update, the features' included.
-RUN rm -f /etc/apt/sources.list.d/yarn.list
+#
+# The leading 3 is the image's own version, and it matters: the 1- tags were last built in October
+# 2025, so 1-10.0-noble holds a .NET 10 release candidate, not the release. Released .NET 10 comes
+# on Ubuntu only, and this is noble rather than resolute because the docker-outside-of-docker
+# feature, at the version devcontainer-lock.json pins, cannot install its CLI on resolute.
+FROM mcr.microsoft.com/devcontainers/dotnet:3-10.0-noble
 
 # tmux is baked into the image rather than installed at postCreate: the claude-tmux shim
 # needs it, and an image layer is cached, always present, and costs no apt round-trip - nor
-# a network flake - on every rebuild. Depends on the yarn source removal above.
+# a network flake - on every rebuild.
 # sqlite3 rides along for the same reason: audit/audit.sh keeps its findings database in
 # SQLite and shells out to the CLI for every read and write, so the audit kit is inert
 # without it.

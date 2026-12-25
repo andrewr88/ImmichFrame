@@ -6,7 +6,7 @@ real, recurring findings in this repo — the same classes keep being
 re-discovered one at a time, so check them explicitly rather than from memory.
 
 The kit ships this file written around Go idioms; it has been rewritten for this
-repo — an ASP.NET Core 8 API (`ImmichFrame.Core`, `ImmichFrame.WebApi`) plus a
+repo — an ASP.NET Core 10 API (`ImmichFrame.Core`, `ImmichFrame.WebApi`) plus a
 SvelteKit/TypeScript SPA (`immichFrame.Web`) — as `audit/ADAPTERS.md` instructs.
 Every class is tagged **(C#)**, **(frontend)** or **(both)**; when auditing a
 `.ts`/`.svelte` file, skip the C#-only entries. After install this file is owned
@@ -211,12 +211,15 @@ or not — re-check the line before trusting it.
 
     The framework writes such messages too. Once `LOG_LEVEL` is Debug or lower
     (`ImmichFrame.WebApi/Program.cs:72`), `IHttpClientFactory`'s request logging
-    writes each request's full URL, and at Trace every request header — and on
-    .NET 8 redacts neither — so a webhook's or calendar feed's URL, a feed's
-    `Basic` credential or an `X-API-KEY` can reach the log past any redaction
-    the code does itself.
+    writes each request's URL, and at Trace every request header. As of .NET 10
+    it redacts the query and, by default, every header value — but never the
+    path, and a client that names any header in `.RedactLoggedHeaders(...)` gets
+    only those redacted. So a webhook's or calendar feed's URL, or a credential
+    in a header left off that list, can reach the log past any redaction the
+    code does itself.
     Tell: `CreateClient()` with no name, or with a name `Program.cs` never
-    registers, sending a request whose URL or headers carry a secret.
+    registers, sending a request whose URL path carries a secret; a secret in a
+    header its client's `.RedactLoggedHeaders(...)` does not name.
     Safe: any factory client whose URI or headers carry a secret must be
     registered by name with `.RemoveAllLoggers()` — the only remedy when the
     secret is in the URL, as for webhooks and calendar feeds
