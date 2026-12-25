@@ -1,4 +1,4 @@
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Models;
 using NUnit.Framework;
 
 namespace ImmichFrame.Core.Tests.Api;
@@ -10,7 +10,7 @@ public class AssetResponseDtoTests
     public void ThumbhashImage_Thumbhash_IsTheDecodedPlaceholder()
     {
         // Arrange - a real thumbhash, base64 as Immich sends it
-        var asset = new AssetResponseDto { Thumbhash = "I0cMCQS94XmImZeXmYd3d3g=" };
+        var asset = new AssetResponseDto { Id = Guid.NewGuid(), Thumbhash = "I0cMCQS94XmImZeXmYd3d3g=" };
 
         // Act
         using var image = asset.ThumbhashImage;
@@ -31,7 +31,7 @@ public class AssetResponseDtoTests
     public void ThumbhashImage_ThumbhashThatDoesNotDecode_IsNull(string thumbhash)
     {
         // Arrange
-        var asset = new AssetResponseDto { Thumbhash = thumbhash };
+        var asset = new AssetResponseDto { Id = Guid.NewGuid(), Thumbhash = thumbhash };
 
         // Act / Assert
         Assert.That(asset.ThumbhashImage, Is.Null);

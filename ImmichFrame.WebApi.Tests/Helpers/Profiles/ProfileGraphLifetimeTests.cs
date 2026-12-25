@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Net.Http;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
+using ImmichFrame.Core.Models;
 using ImmichFrame.WebApi.Helpers.Config;
 using ImmichFrame.WebApi.Helpers.Profiles;
 using ImmichFrame.WebApi.Models;
@@ -129,7 +129,7 @@ public class ProfileGraphLifetimeTests
         yield return Forwarded(nameof(IImmichFrameLogic.GetAssetFacesById), logic => logic.GetAssetFacesById(AssetId));
         yield return Forwarded(nameof(IImmichFrameLogic.GetAlbumInfoById), logic => logic.GetAlbumInfoById(AssetId));
         yield return Forwarded(nameof(IImmichFrameLogic.GetAsset),
-            logic => logic.GetAsset(AssetId, AssetTypeEnum.VIDEO, RangeHeader, Cancellation));
+            logic => logic.GetAsset(AssetId, AssetTypeEnum.Video, RangeHeader, Cancellation));
         yield return Forwarded(nameof(IImmichFrameLogic.GetTotalAssets), logic => logic.GetTotalAssets());
         yield return Forwarded(nameof(IImmichFrameLogic.SendWebhookNotification),
             logic => logic.SendWebhookNotification(Notification));

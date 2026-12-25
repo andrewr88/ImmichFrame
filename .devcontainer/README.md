@@ -54,8 +54,9 @@ session with the host.
 
 ## First run
 
-`post-create.sh` restores NuGet packages, runs `npm ci` for both `immichFrame.Web` and `docs`, and
-seeds `docker/.env` from `docker/example.env` if it does not exist yet.
+`post-create.sh` restores NuGet packages and Kiota (the .NET tool that generates the Immich API client
+during the build), runs `npm ci` for both `immichFrame.Web` and `docs`, and seeds `docker/.env` from
+`docker/example.env` if it does not exist yet.
 
 That seeded file carries placeholders — `ImmichServerUrl=URL` and `ApiKey=KEY`. **The API refuses to
 start until you point them at a real Immich server**, because ImmichFrame checks every configured

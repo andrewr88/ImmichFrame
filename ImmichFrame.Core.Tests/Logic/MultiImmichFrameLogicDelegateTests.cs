@@ -1,10 +1,11 @@
 using System.Net;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic;
 using ImmichFrame.Core.Logic.AccountSelection;
+using ImmichFrame.Core.Models;
 using ImmichFrame.Core.Tests.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -84,8 +85,7 @@ public class MultiImmichFrameLogicDelegateTests
         return account;
     }
 
-    private static ApiException ImmichError(int status) =>
-        new($"Unexpected status code ({status}).", status, string.Empty, new Dictionary<string, IEnumerable<string>>(), null!);
+    private static ImmichApiException ImmichError(int status) => new("GET /assets", status, string.Empty);
 
     // Answers a POST to the configured webhook only, so a notification sent anywhere else gets no
     // response and fails.
@@ -215,7 +215,7 @@ public class MultiImmichFrameLogicDelegateTests
     public async Task GetAlbumInfoById_FirstAccountThrowsSynchronously_ServedByNextAccount()
     {
         // Arrange - the other way an account can fail: throwing before it hands back a Task at all.
-        IEnumerable<AlbumResponseDto> albums = [new AlbumResponseDto()];
+        IEnumerable<AlbumResponseDto> albums = [new AlbumResponseDto { Id = Guid.NewGuid() }];
         var calls = 0;
         foreach (var account in _accounts)
         {
@@ -241,7 +241,7 @@ public class MultiImmichFrameLogicDelegateTests
     public async Task GetAlbumInfoById_FirstAccountAnswersNoAlbums_ServedByNextAccount()
     {
         // Arrange - whichever account is asked first answers as one not holding the asset does
-        IEnumerable<AlbumResponseDto> albums = [new AlbumResponseDto()];
+        IEnumerable<AlbumResponseDto> albums = [new AlbumResponseDto { Id = Guid.NewGuid() }];
         var calls = 0;
         foreach (var account in _accounts)
         {
@@ -294,12 +294,12 @@ public class MultiImmichFrameLogicDelegateTests
         const string pastTheEnd = "bytes=999999999-";
         foreach (var account in _accounts)
         {
-            account.Setup(a => a.GetAsset(_assetId, AssetTypeEnum.VIDEO, pastTheEnd, It.IsAny<CancellationToken>()))
+            account.Setup(a => a.GetAsset(_assetId, AssetTypeEnum.Video, pastTheEnd, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(ImmichError(416));
         }
 
         // Act
-        var thrown = Assert.ThrowsAsync<ApiException>(() => _sut.GetAsset(_assetId, AssetTypeEnum.VIDEO, pastTheEnd));
+        var thrown = Assert.ThrowsAsync<ImmichApiException>(() => _sut.GetAsset(_assetId, AssetTypeEnum.Video, pastTheEnd));
 
         // Assert
         Assert.That(thrown!.StatusCode, Is.EqualTo(416));
@@ -315,12 +315,12 @@ public class MultiImmichFrameLogicDelegateTests
         caller.Cancel();
         foreach (var account in _accounts)
         {
-            account.Setup(a => a.GetAsset(_assetId, AssetTypeEnum.VIDEO, null, caller.Token))
+            account.Setup(a => a.GetAsset(_assetId, AssetTypeEnum.Video, null, caller.Token))
                 .ThrowsAsync(new TaskCanceledException(null, null, caller.Token));
         }
 
         // Act
-        Assert.That(async () => await _sut.GetAsset(_assetId, AssetTypeEnum.VIDEO, null, caller.Token),
+        Assert.That(async () => await _sut.GetAsset(_assetId, AssetTypeEnum.Video, null, caller.Token),
             Throws.InstanceOf<OperationCanceledException>());
 
         // Assert

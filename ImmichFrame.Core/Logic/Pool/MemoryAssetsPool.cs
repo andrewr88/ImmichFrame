@@ -1,11 +1,15 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
 using Microsoft.Extensions.Caching.Memory;
+using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
+using AssetTypeEnum = ImmichFrame.Core.Models.AssetTypeEnum;
+using ExifResponseDto = ImmichFrame.Core.Models.ExifResponseDto;
 
 namespace ImmichFrame.Core.Logic.Pool;
 
-public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSettings) : CachingApiAssetsPool(new DailyApiCache())
+public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSettings) : CachingApiAssetsPool(new DailyApiCache())
 {
     private const string ExcludedAlbumsCacheKey = "ExcludedAlbums";
 
@@ -14,25 +18,29 @@ public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSetti
 
     protected override async Task<IEnumerable<AssetResponseDto>> LoadAssets(CancellationToken ct = default)
     {
-        var searchDate = DateTimeOffset.Now;
-        var memories = await immichApi.SearchMemoriesAsync(searchDate, null, null, null, null, null, null, null, null, ct);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+
+        // On this day, and no other kind: Immich makes a memory of a person's birthday too, and the year
+        // of that one is the year they were born, rather than the year its photos were taken - which is
+        // what the description below counts from.
+        var memories = await immichApi.SearchMemoriesAsync(today, MemoryType.On_this_day, ct);
 
         var memoryAssets = new List<AssetResponseDto>();
         foreach (var memory in memories)
         {
             var assets = memory.Assets.ToList();
-            var yearsAgo = searchDate.Year - memory.Data.Year;
+            var yearsAgo = today.Year - memory.Year;
 
             if (!accountSettings.ShowVideos)
             {
-                assets = assets.Where(a => a.Type == AssetTypeEnum.IMAGE).ToList();
+                assets = assets.Where(a => a.Type == AssetTypeEnum.Image).ToList();
             }
 
             foreach (var asset in assets)
             {
                 if (asset.ExifInfo == null)
                 {
-                    var assetInfo = await immichApi.GetAssetInfoAsync(asset.Id, null, null, ct);
+                    var assetInfo = await immichApi.GetAssetInfoAsync(asset.Id, ct);
                     asset.ExifInfo = assetInfo.ExifInfo;
                     asset.People = assetInfo.People;
                 }
@@ -62,7 +70,7 @@ public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSetti
         var rating = accountSettings.Rating;
 
         var shown = assets.Where(asset =>
-                (asset.Type == AssetTypeEnum.IMAGE || (asset.Type == AssetTypeEnum.VIDEO && accountSettings.ShowVideos))
+                (asset.Type == AssetTypeEnum.Image || (asset.Type == AssetTypeEnum.Video && accountSettings.ShowVideos))
                 && (accountSettings.ShowArchived || !asset.IsArchived)
                 && (takenAfter == null || asset.ExifInfo?.DateTimeOriginal >= takenAfter)
                 && (takenBefore == null || asset.ExifInfo?.DateTimeOriginal <= takenBefore)
@@ -92,29 +100,28 @@ public class MemoryAssetsPool(ImmichApi immichApi, IAccountSettings accountSetti
         string? cursor = null;
         while (true)
         {
-            var page = await immichApi.SearchAssetsAsync(null, null, new MetadataSearchDto
+            var page = await immichApi.SearchAssetIdsAsync(new MetadataSearchDto
             {
                 Size = SearchPageSize,
                 Cursor = cursor,
                 Filter = new SearchFilter
                 {
-                    AlbumIds = new IdsFilter { Any = albums },
+                    AlbumIds = new IdsFilter { Any = SearchFilters.Ids(albums) },
                     Visibility = SearchFilters.Visibility(accountSettings)
                 }
             }, CancellationToken.None);
 
-            ids.UnionWith(page.Assets.Items.Select(asset => asset.Id));
+            ids.UnionWith(page.AssetIds);
 
             // A server that hands back the cursor it was just sent would be asked for the same page
             // forever, and every frame request waits on this load. Paging stops there instead, with the
             // ids found so far.
-            var nextCursor = page.Assets.NextCursor;
-            if (string.IsNullOrEmpty(nextCursor) || nextCursor == cursor)
+            if (string.IsNullOrEmpty(page.NextCursor) || page.NextCursor == cursor)
             {
                 return ids;
             }
 
-            cursor = nextCursor;
+            cursor = page.NextCursor;
         }
     }
 }

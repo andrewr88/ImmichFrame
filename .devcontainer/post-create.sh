@@ -58,8 +58,9 @@ if command -v rtk >/dev/null 2>&1; then
 fi
 
 echo "==> Restoring .NET dependencies"
-# Also generates the Immich API client, which the Core project builds from an OpenAPI spec.
 dotnet restore ImmichFrame.sln
+# Kiota, which the Core project's build generates the Immich API client with.
+dotnet tool restore
 
 echo "==> Installing frontend dependencies"
 # Subshells rather than --prefix: immichFrame.Web has a 'prepare' hook (svelte-kit sync)

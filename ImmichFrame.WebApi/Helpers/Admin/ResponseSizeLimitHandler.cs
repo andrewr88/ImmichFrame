@@ -20,8 +20,8 @@ internal sealed class ResponseTooLargeException(long limit, long? declared)
 /// Refuses to read more than <paramref name="_maxBytes"/> from an upstream response.
 /// <para>
 /// The picker fetches from whatever URL an administrator names, which may not be an Immich server at
-/// all - a typo, or a host that answers every request with an endless stream. The generated Immich
-/// client reads its responses with <c>HttpCompletionOption.ResponseHeadersRead</c>, so
+/// all - a typo, or a host that answers every request with an endless stream. <c>ImmichApi</c> reads
+/// its responses with <c>HttpCompletionOption.ResponseHeadersRead</c>, so
 /// <c>HttpClient.MaxResponseContentBufferSize</c> never applies to it and there is otherwise no
 /// bound on what one request can pull into this process.
 /// </para>

@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.WebApi.Helpers.Config;
 using ImmichFrame.WebApi.Models;
 using AdminConfigDto = ImmichFrame.WebApi.Models.AdminConfigDto;
@@ -19,7 +19,7 @@ namespace ImmichFrame.WebApi.Helpers.Admin;
 public record ResolvedImmichAccount(string ServerUrl, string ApiKey, string Host);
 
 /// <summary>
-/// Turns a picker request into an <see cref="ImmichApi"/> pointed at one Immich account - either one
+/// Turns a picker request into an <see cref="IImmichApi"/> pointed at one Immich account - either one
 /// already in the configuration, named by the opaque handle the configuration read issued, or one
 /// the administrator is still typing.
 /// <para>
@@ -121,10 +121,10 @@ public sealed class AdminImmichAccounts(
     }
 
     /// <summary>
-    /// A fresh <see cref="ImmichApi"/> for <paramref name="account"/>. Not cached: config editing is
+    /// A fresh <see cref="IImmichApi"/> for <paramref name="account"/>. Not cached: config editing is
     /// rare, and the client comes from <c>IHttpClientFactory</c>, which already pools the connection.
     /// </summary>
-    public ImmichApi Connect(ResolvedImmichAccount account)
+    public IImmichApi Connect(ResolvedImmichAccount account)
     {
         var httpClient = _httpClientFactory.CreateClient(HttpClientName);
         httpClient.UseApiKey(account.ApiKey);

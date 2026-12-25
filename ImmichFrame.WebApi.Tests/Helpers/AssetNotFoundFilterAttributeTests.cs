@@ -1,5 +1,5 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.WebApi.Helpers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -60,7 +60,7 @@ public class AssetNotFoundFilterAttributeTests
     /// <summary>
     /// Any other exception means something went wrong rather than that something is not there, and a
     /// 404 would hide it. It goes on out unhandled, to be answered as the failure it is. The filter sits
-    /// on the whole controller, so it sees both of these kinds: the generated client's, for a status
+    /// on the whole controller, so it sees both of these kinds: the Immich client's, for a status
     /// Immich answered with that nothing here maps, and a plain bug.
     /// </summary>
     [TestCaseSource(nameof(OtherFailures))]
@@ -82,9 +82,8 @@ public class AssetNotFoundFilterAttributeTests
 
     private static IEnumerable<TestCaseData> OtherFailures()
     {
-        yield return new TestCaseData(new ApiException("Unexpected status code (500).", StatusCodes.Status500InternalServerError,
-                string.Empty, new Dictionary<string, IEnumerable<string>>(), null!))
-            .SetArgDisplayNames(nameof(ApiException));
+        yield return new TestCaseData(new ImmichApiException("GET /assets", StatusCodes.Status500InternalServerError, string.Empty))
+            .SetArgDisplayNames(nameof(ImmichApiException));
         yield return new TestCaseData(new InvalidOperationException("Sequence contains no elements"))
             .SetArgDisplayNames(nameof(InvalidOperationException));
     }

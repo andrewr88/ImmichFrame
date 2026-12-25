@@ -39,20 +39,22 @@ public class ImmichServerVersionCheckerTests
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// Read off the server, not assumed: below the version this ImmichFrame supports, v3.2.0, the
+    /// Read off the server, not assumed: below the version this ImmichFrame supports, v4.0.0, the
     /// account is reported unsupported, and either way the message names the version the server runs,
-    /// so an operator knows what they are updating from. The whole version counts, not its major part
-    /// alone. A pre-release of v3.2.0 comes before v3.2.0 itself and is unsupported with the versions
-    /// older still, while a pre-release of a later version is newer than v3.2.0 all the same.
+    /// so an operator knows what they are updating from. The versions are compared part by part, so a
+    /// v3 is older however high the rest of it. A pre-release of v4.0.0 comes before v4.0.0 itself and is
+    /// unsupported with the versions older still, while a pre-release of a later version is newer than
+    /// v4.0.0 all the same.
     /// </summary>
-    [TestCase(2, 5, 1, null, false, TestName = "CheckAccount_OlderMajorVersion_IsUnsupported")]
-    [TestCase(3, 1, 9, null, false, TestName = "CheckAccount_OlderMinorVersion_IsUnsupported")]
-    [TestCase(3, 2, 0, 1, false, TestName = "CheckAccount_PreReleaseOfTheMinimumVersion_IsUnsupported")]
-    [TestCase(3, 2, 0, null, true, TestName = "CheckAccount_MinimumVersion_IsSupported")]
-    [TestCase(3, 2, 1, null, true, TestName = "CheckAccount_NewerPatchVersion_IsSupported")]
-    [TestCase(3, 2, 1, 1, true, TestName = "CheckAccount_PreReleaseOfANewerVersion_IsSupported")]
-    [TestCase(3, 3, 0, null, true, TestName = "CheckAccount_NewerMinorVersion_IsSupported")]
-    [TestCase(4, 0, 0, null, true, TestName = "CheckAccount_NewerMajorVersion_IsSupported")]
+    [TestCase(3, 9, 9, null, false, TestName = "CheckAccount_OlderMajorVersion_IsUnsupported")]
+    // What was the minimum while the client was generated from v3's API
+    [TestCase(3, 2, 0, null, false, TestName = "CheckAccount_PreviousMinimumVersion_IsUnsupported")]
+    [TestCase(4, 0, 0, 1, false, TestName = "CheckAccount_PreReleaseOfTheMinimumVersion_IsUnsupported")]
+    [TestCase(4, 0, 0, null, true, TestName = "CheckAccount_MinimumVersion_IsSupported")]
+    [TestCase(4, 0, 1, null, true, TestName = "CheckAccount_NewerPatchVersion_IsSupported")]
+    [TestCase(4, 0, 1, 1, true, TestName = "CheckAccount_PreReleaseOfANewerVersion_IsSupported")]
+    [TestCase(4, 1, 0, null, true, TestName = "CheckAccount_NewerMinorVersion_IsSupported")]
+    [TestCase(5, 0, 0, null, true, TestName = "CheckAccount_NewerMajorVersion_IsSupported")]
     public async Task CheckAccount_ReportsWhetherTheServersVersionIsSupported(
         long major, long minor, long patch, long? prerelease, bool supported)
     {

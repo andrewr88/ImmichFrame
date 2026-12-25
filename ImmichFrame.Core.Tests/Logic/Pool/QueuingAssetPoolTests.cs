@@ -1,7 +1,7 @@
 using NUnit.Framework;
 using Moq;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Logic.Pool;
+using ImmichFrame.Core.Models;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -43,7 +43,7 @@ public class QueuingAssetPoolTests
         var assets = new List<AssetResponseDto>();
         for (int i = 0; i < count; i++)
         {
-            assets.Add(new AssetResponseDto { Id = FixtureHelpers.GuidFor($"{prefix}_{i}"), Type = AssetTypeEnum.IMAGE });
+            assets.Add(new AssetResponseDto { Id = FixtureHelpers.GuidFor($"{prefix}_{i}"), Type = AssetTypeEnum.Image });
         }
 
         return assets;

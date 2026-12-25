@@ -103,7 +103,7 @@ AUDIT_WEB_SERVICE_WORKER="immichFrame.Web/static/pwa-service-worker.js"
 #
 # The obj/ and bin/ exclusions stay path-based rather than leaning on
 # .gitignore, so the intent survives a gitignore edit. Both hold generated
-# compiler output (AssemblyInfo, GlobalUsings, the NSwag-generated ImmichApi) —
+# compiler output (AssemblyInfo, GlobalUsings, the Kiota-generated Immich client) —
 # machine-written, regenerated on every build, and meaningless to audit.
 #
 # Directory.Packages.props is tracked as a source file even though it is not
@@ -173,7 +173,7 @@ audit_priority_score() {
         # Asset pools: the busiest and most intricate area of the codebase.
         ImmichFrame.Core/Logic/*)               priority=70 ;;
         # Outbound HTTP and credential handling.
-        ImmichFrame.Core/Api/*)                 priority=65 ;;
+        ImmichFrame.Core/Immich/*)              priority=65 ;;
         ImmichFrame.Core/Services/*)            priority=65 ;;
         # DTO boundary — the client-leak surface.
         ImmichFrame.WebApi/Models/*)            priority=55 ;;

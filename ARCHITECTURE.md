@@ -47,19 +47,29 @@ with its config models.
 
 ### Two generated API clients, in opposite directions
 
-1. **Immich → Core.** `ImmichFrame.Core/OpenAPIs/immich-openapi-specs.json` is fed to NSwag at
-   build time (`<OpenApiReference>` in `ImmichFrame.Core.csproj`) producing the `ImmichApi` class
-   in namespace `ImmichFrame.Core.Api`. The checked-in spec is pinned to Immich **v3.2.0** (the
-   `<SourceUri>` points at the `v3.2.0` tag, not `main`). `ImmichFrame.Core/Api/ImmichApi.cs` is a
-   small hand-written `partial` that adds the constructor and a range-request video method;
-   `AssetResponseDto.cs` is another partial (thumbhash stream, server URL), and `NullableDateFilter.cs`
-   subclasses the generated `DateFilterNullable` so a filter can send an explicit JSON `null` (used
-   for "not trashed"). The rest is generated, so never edit generated members.
+1. **Immich → Core.** Kiota (`dotnet-tools.json`) generates `ImmichApiClient`, in namespace
+   `ImmichFrame.Core.Immich.Client`, from `ImmichFrame.Core/OpenAPIs/immich-openapi-specs.json` as
+   part of the build: the `GenerateImmichClient` target in `ImmichFrame.Core.csproj` writes it to
+   `obj/ImmichClient/` whenever the spec, the csproj or the Kiota version changes. It is not checked
+   in. The spec is Immich's own, pinned to **v4.0.0**; `make immich-spec IMMICH_VERSION=…` fetches
+   another. Kiota is given a copy of it in which Immich's unbounded integers are `int64`: it makes an
+   integer without a format 32 bits wide, and could not read the size of a file of 2 GB or more.
 
-   Because the client is generated from 3.2.0 — whose search responses carry a required
-   `nextCursor` — `ImmichServerVersionChecker` (`ImmichFrame.WebApi/Helpers/`) treats anything below
-   **Immich 3.2.0**, including a 3.2.0 prerelease, as unsupported. It runs un-awaited at startup
-   (`Program.cs:434`) and logs critically rather than blocking boot.
+   `ImmichFrame.Core/Immich/` is all that calls that client. `IImmichApi` lists the endpoints
+   ImmichFrame uses, `ImmichApi` implements it, and `ImmichMapping` turns each response into
+   ImmichFrame's own DTOs (`ImmichFrame.Core/Models/ImmichDtos.cs`), which are also what the web
+   client is served. Requests alone use the generated types - the search bodies (`SearchFilters`) and
+   the kind of memory - with `NullDateFilter` for the explicit JSON `null` that Kiota leaves out
+   (used for "not trashed").
+   `ImmichApi` has Kiota build requests and read JSON, but sends them itself on the `HttpClient` it
+   is given, so that the handlers registered on that client in `Program.cs` are the only ones that act
+   on redirects and response sizes. An answer other than a 200 or 206, or one that cannot be read, is
+   an `ImmichApiException`.
+
+   Because the client is generated from 4.0.0, `ImmichServerVersionChecker`
+   (`ImmichFrame.WebApi/Helpers/`) treats anything below **Immich 4.0.0**, including a 4.0.0
+   prerelease, as unsupported. It runs un-awaited at startup (`Program.cs:434`) and logs critically
+   rather than blocking boot.
 2. **ImmichFrame → web client.** `make api` curls the running app's Swagger doc into
    `openApi/swagger.json`, then `npm run api` (oazapfts) regenerates
    `immichFrame.Web/src/lib/immichFrameApi.ts`. That file is marked `DO NOT MODIFY`.
@@ -176,8 +186,8 @@ refuses to boot if any endpoint on an admin path lacks the `AdminOnly` policy or
 - **Errors**: a domain exception hierarchy in `ImmichFrame.Core/Exceptions/ImmichFrameExceptions.cs`,
   all deriving from `ImmichFrameException` (`AssetNotFoundException`, `ProfileNotFoundException`,
   `SettingsNotValidException`, …). Controllers throw these rather than returning error results;
-  `ApiException` from the generated client is caught narrowly where a status code maps to a
-  response (e.g. `416` in `AssetController.GetAsset`).
+  `ImmichApiException`, for a call to Immich that failed, is caught narrowly where a status code maps
+  to a response (e.g. `416` in `AssetController.GetAsset`).
 - **Comments explain *why***, not what — the profile classes are the model to follow
   (`ProfileRegistry`, `ProfileServices`, `CurrentProfile` all document the reasoning behind the
   design choice in XML doc comments).
@@ -188,8 +198,9 @@ refuses to boot if any endpoint on an admin path lacks the `AdminOnly` policy or
 - NUnit: `[TestFixture]` class, `[SetUp]` method, `[Test]` methods.
 - Naming: `Method_Scenario_ExpectedResult` (`GetAssets_ShowVideos_AddsVideoType`).
 - Arrange / Act / Assert marked with comments.
-- Moq for collaborators, including mocking the generated `ImmichApi` (`new Mock<ImmichApi>(null!, null!)`)
-  — its methods are virtual, so no wrapper interface is used.
+- Moq for collaborators, including Immich: `new Mock<IImmichApi>()`, or a mocked `HttpMessageHandler`
+  under the real `ImmichApi` where the request itself is under test (`ImmichApiMock` in the WebApi
+  tests).
 - Assertions: `Assert.That(x, Is.EqualTo(y))` in `ImmichFrame.Core.Tests`; the WebApi tests also
   have `AwesomeAssertions` available.
 - WebApi tests are integration tests over `WebApplicationFactory<Program>` (`Program.cs` ends with
@@ -278,8 +289,8 @@ Svelte component that consumes it, and `docs/docs/getting-started/configuration.
 - Sanitize client-supplied strings with `SanitizeString()` before logging
   (`ImmichFrame.WebApi/Controllers/AssetController.cs`, `UnknownProfileMiddleware.cs`).
 - Throw domain exceptions from `ImmichFrame.Core/Exceptions/ImmichFrameExceptions.cs`.
-- Extend the generated `ImmichApi` through the hand-written `partial` in
-  `ImmichFrame.Core/Api/ImmichApi.cs`.
+- Reach a new Immich endpoint by adding it to `IImmichApi` and `ImmichApi`, and map its response to a
+  DTO of ImmichFrame's own in `ImmichMapping` (`ImmichFrame.Core/Immich/`).
 - Write structured log templates with named placeholders, never string interpolation.
 - Compose behaviour by wrapping `IAssetPool` implementations rather than branching inside one pool
   (`ImmichFrame.Core/Logic/Pool/`).
@@ -288,8 +299,11 @@ Svelte component that consumes it, and `docs/docs/getting-started/configuration.
 
 **Don't**
 
-- Don't hand-edit `immichFrame.Web/src/lib/immichFrameApi.ts` or the NSwag-generated `ImmichApi`
-  members — both are regenerated (`make api`; the `<OpenApiReference>` build step).
+- Don't hand-edit `immichFrame.Web/src/lib/immichFrameApi.ts` or anything in
+  `ImmichFrame.Core/obj/ImmichClient/` — both are regenerated (`make api`; the `GenerateImmichClient`
+  build step).
+- Don't return a type of `ImmichFrame.Core.Immich.Client` from a controller: an Immich release would
+  then change what the web client is served.
 - Don't add a version attribute to a `<PackageReference>` — central package management will reject it.
 - Don't inject `IConfigCatalog` or `ProfileRegistry` into controllers; no controller in the tree
   knows profiles exist.

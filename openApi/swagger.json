@@ -1509,304 +1509,109 @@
       "AlbumResponseDto": {
         "required": [
           "albumName",
-          "albumUsers",
-          "createdAt",
-          "description",
-          "id",
-          "updatedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "albumName": {
-            "type": "string"
-          },
-          "albumThumbnailAssetId": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "albumUsers": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AlbumUserResponseDto"
-            }
-          },
-          "assetCount": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int64"
-          },
-          "contributorCounts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ContributorCountResponseDto"
-            },
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "description": {
-            "type": "string"
-          },
-          "endDate": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "hasSharedLink": {
-            "type": "boolean"
-          },
-          "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
-          },
-          "isActivityEnabled": {
-            "type": "boolean"
-          },
-          "lastModifiedAssetTimestamp": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "order": {
-            "$ref": "#/components/schemas/AssetOrder"
-          },
-          "shared": {
-            "type": "boolean"
-          },
-          "startDate": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "AlbumUserResponseDto": {
-        "required": [
-          "role",
-          "user"
-        ],
-        "type": "object",
-        "properties": {
-          "role": {
-            "$ref": "#/components/schemas/AlbumUserRole"
-          },
-          "user": {
-            "$ref": "#/components/schemas/UserResponseDto"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "AlbumUserRole": {
-        "enum": [
-          "editor",
-          "owner",
-          "viewer"
-        ],
-        "type": "string"
-      },
-      "AssetFaceResponseDto": {
-        "required": [
+          "assetCount",
           "id"
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "albumName": {
+            "type": "string"
+          },
+          "assetCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssetFaceResponseDto": {
+        "required": [
+          "boundingBoxX1",
+          "boundingBoxX2",
+          "boundingBoxY1",
+          "boundingBoxY2",
+          "id",
+          "imageHeight",
+          "imageWidth"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "boundingBoxX1": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
             "type": "integer",
             "format": "int64"
           },
           "boundingBoxX2": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
             "type": "integer",
             "format": "int64"
           },
           "boundingBoxY1": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
             "type": "integer",
             "format": "int64"
           },
           "boundingBoxY2": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer",
-            "format": "int64"
-          },
-          "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
-          },
-          "imageHeight": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
             "type": "integer",
             "format": "int64"
           },
           "imageWidth": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
+            "type": "integer",
+            "format": "int64"
+          },
+          "imageHeight": {
             "type": "integer",
             "format": "int64"
           },
           "person": {
             "$ref": "#/components/schemas/PersonResponseDto"
-          },
-          "sourceType": {
-            "$ref": "#/components/schemas/SourceType"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
           }
         },
         "additionalProperties": false
       },
-      "AssetOrder": {
-        "enum": [
-          "asc",
-          "desc"
-        ],
-        "type": "string"
-      },
       "AssetResponseDto": {
         "required": [
-          "checksum",
-          "createdAt",
-          "fileCreatedAt",
-          "fileModifiedAt",
           "id",
+          "isArchived",
           "localDateTime",
           "originalFileName",
-          "originalPath",
-          "ownerId",
-          "type",
-          "updatedAt",
-          "visibility"
+          "type"
         ],
         "type": "object",
         "properties": {
-          "immichServerUrl": {
-            "type": "string",
-            "nullable": true
-          },
-          "checksum": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "duplicateId": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "duration": {
-            "maximum": 2147483647,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
-          },
-          "exifInfo": {
-            "$ref": "#/components/schemas/ExifResponseDto"
-          },
-          "fileCreatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "fileModifiedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "hasMetadata": {
-            "type": "boolean"
-          },
-          "height": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
           "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
             "type": "string",
             "format": "uuid"
           },
-          "isArchived": {
-            "type": "boolean"
+          "type": {
+            "$ref": "#/components/schemas/AssetTypeEnum"
           },
-          "isEdited": {
-            "type": "boolean"
-          },
-          "isFavorite": {
-            "type": "boolean"
-          },
-          "isOffline": {
-            "type": "boolean"
-          },
-          "isTrashed": {
-            "type": "boolean"
-          },
-          "libraryId": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "livePhotoVideoId": {
-            "type": "string",
-            "nullable": true
+          "originalFileName": {
+            "type": "string"
           },
           "localDateTime": {
             "type": "string",
             "format": "date-time"
           },
-          "originalFileName": {
-            "type": "string"
+          "isArchived": {
+            "type": "boolean"
           },
-          "originalMimeType": {
+          "duration": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "thumbhash": {
             "type": "string",
             "nullable": true
           },
-          "originalPath": {
-            "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserResponseDto"
-          },
-          "ownerId": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
+          "exifInfo": {
+            "$ref": "#/components/schemas/ExifResponseDto"
           },
           "people": {
             "type": "array",
@@ -1815,13 +1620,6 @@
             },
             "nullable": true
           },
-          "resized": {
-            "type": "boolean",
-            "nullable": true
-          },
-          "stack": {
-            "$ref": "#/components/schemas/AssetStackResponseDto"
-          },
           "tags": {
             "type": "array",
             "items": {
@@ -1829,61 +1627,8 @@
             },
             "nullable": true
           },
-          "thumbhash": {
+          "immichServerUrl": {
             "type": "string",
-            "nullable": true
-          },
-          "type": {
-            "$ref": "#/components/schemas/AssetTypeEnum"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "visibility": {
-            "$ref": "#/components/schemas/AssetVisibility"
-          },
-          "width": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "AssetStackResponseDto": {
-        "required": [
-          "id",
-          "primaryAssetId"
-        ],
-        "type": "object",
-        "properties": {
-          "assetCount": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int64"
-          },
-          "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
-          },
-          "primaryAssetId": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
             "nullable": true
           }
         },
@@ -1895,15 +1640,6 @@
           "video",
           "audio",
           "other"
-        ],
-        "type": "string"
-      },
-      "AssetVisibility": {
-        "enum": [
-          "archive",
-          "timeline",
-          "hidden",
-          "locked"
         ],
         "type": "string"
       },
@@ -2011,35 +1747,14 @@
         },
         "additionalProperties": false
       },
-      "ContributorCountResponseDto": {
-        "required": [
-          "userId"
-        ],
-        "type": "object",
-        "properties": {
-          "assetCount": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int64"
-          },
-          "userId": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "ExifResponseDto": {
         "type": "object",
         "properties": {
           "city": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
             "type": "string",
             "nullable": true
           },
@@ -2056,60 +1771,23 @@
             "type": "string",
             "nullable": true
           },
-          "exifImageHeight": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
           "exifImageWidth": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
             "type": "integer",
             "format": "int64",
             "nullable": true
           },
-          "exposureTime": {
-            "type": "string",
+          "exifImageHeight": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           },
-          "fNumber": {
-            "type": "number",
-            "format": "double",
+          "orientation": {
+            "type": "string",
             "nullable": true
           },
           "fileSizeInByte": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
             "type": "integer",
             "format": "int64",
-            "nullable": true
-          },
-          "focalLength": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
-          "iso": {
-            "maximum": 9007199254740991,
-            "minimum": -9007199254740991,
-            "type": "integer",
-            "format": "int64",
-            "nullable": true
-          },
-          "latitude": {
-            "type": "number",
-            "format": "double",
-            "nullable": true
-          },
-          "lensModel": {
-            "type": "string",
-            "nullable": true
-          },
-          "longitude": {
-            "type": "number",
-            "format": "double",
             "nullable": true
           },
           "make": {
@@ -2120,37 +1798,28 @@
             "type": "string",
             "nullable": true
           },
-          "modifyDate": {
-            "type": "string",
-            "format": "date-time",
+          "fNumber": {
+            "type": "number",
+            "format": "double",
             "nullable": true
           },
-          "orientation": {
+          "exposureTime": {
             "type": "string",
             "nullable": true
           },
-          "projectionType": {
-            "type": "string",
+          "focalLength": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "iso": {
+            "type": "integer",
+            "format": "int64",
             "nullable": true
           },
           "rating": {
-            "maximum": 5,
-            "minimum": 1,
             "type": "integer",
             "format": "int32",
-            "nullable": true
-          },
-          "state": {
-            "type": "string",
-            "nullable": true
-          },
-          "timeZone": {
-            "type": "string",
-            "nullable": true
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
             "nullable": true
           }
         },
@@ -2247,46 +1916,20 @@
       "PersonResponseDto": {
         "required": [
           "id",
-          "name",
-          "thumbnailPath"
+          "name"
         ],
         "type": "object",
         "properties": {
-          "birthDate": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "color": {
-            "type": "string",
-            "nullable": true
-          },
           "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
             "type": "string",
             "format": "uuid"
-          },
-          "isFavorite": {
-            "type": "boolean",
-            "nullable": true
-          },
-          "isHidden": {
-            "type": "boolean"
           },
           "name": {
             "type": "string"
           },
-          "thumbnailPath": {
-            "type": "string"
-          },
-          "updatedAt": {
+          "birthDate": {
             "type": "string",
-            "format": "date-time",
-            "nullable": true
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
+            "format": "date",
             "nullable": true
           }
         },
@@ -2319,111 +1962,23 @@
         },
         "additionalProperties": { }
       },
-      "SourceType": {
-        "enum": [
-          "machineLearning",
-          "exif",
-          "manual"
-        ],
-        "type": "string"
-      },
       "TagResponseDto": {
         "required": [
-          "createdAt",
           "id",
           "name",
-          "updatedAt",
           "value"
         ],
         "type": "object",
         "properties": {
-          "color": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
           "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
             "type": "string",
             "format": "uuid"
           },
           "name": {
             "type": "string"
-          },
-          "parentId": {
-            "type": "string",
-            "nullable": true
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
           },
           "value": {
             "type": "string"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "UserAvatarColor": {
-        "enum": [
-          "primary",
-          "pink",
-          "red",
-          "yellow",
-          "blue",
-          "green",
-          "purple",
-          "orange",
-          "gray",
-          "amber"
-        ],
-        "type": "string"
-      },
-      "UserResponseDto": {
-        "required": [
-          "avatarColor",
-          "email",
-          "id",
-          "name",
-          "profileChangedAt",
-          "profileImagePath"
-        ],
-        "type": "object",
-        "properties": {
-          "avatarColor": {
-            "$ref": "#/components/schemas/UserAvatarColor"
-          },
-          "email": {
-            "pattern": "^[\\p{L}\\p{M}\\p{N}.!#$%&'*+/=?^_`{|}~-]+@[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?(?:\\.[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N}-]{0,61}[\\p{L}\\p{M}\\p{N}])?)*$",
-            "type": "string"
-          },
-          "id": {
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "profileChangedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "profileImagePath": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": { },
-            "nullable": true
           }
         },
         "additionalProperties": false

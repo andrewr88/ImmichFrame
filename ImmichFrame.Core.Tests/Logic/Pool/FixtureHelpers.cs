@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Kiota.Abstractions.Serialization;
+using Microsoft.Kiota.Serialization.Json;
 namespace ImmichFrame.Core.Tests.Logic.Pool;
 
 public static class FixtureHelpers
@@ -16,4 +18,14 @@ public static class FixtureHelpers
     // Discards everything: a console LoggerFactory made here for every test was never disposed, and
     // left its logging thread running behind each one, for output that no test reads.
     public static ILogger<T> TestLogger<T>() => NullLogger<T>.Instance;
+
+    // A search as it is sent to Immich. Written by Kiota's writer itself: its KiotaJsonSerializer finds
+    // the writer in a static registry, which stays empty until something in the process builds a client.
+    public static string SentJson(IParsable search)
+    {
+        using var writer = new JsonSerializationWriter();
+        writer.WriteObjectValue(null, search);
+        using var json = new StreamReader(writer.GetSerializedContent());
+        return json.ReadToEnd();
+    }
 }

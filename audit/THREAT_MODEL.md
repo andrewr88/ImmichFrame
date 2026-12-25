@@ -131,7 +131,7 @@ or not — re-check the line before trusting it.
    and the calendar reader buffers each ICS body as a string with no cap
    (`ImmichFrame.Core/Services/IcalCalendarService.cs:83`). The range-video path
    is the hardened sibling: `HttpCompletionOption.ResponseHeadersRead` and a
-   stream handed straight through (`ImmichFrame.Core/Api/ImmichApi.cs:24`).
+   stream handed straight through (`ImmichFrame.Core/Immich/ImmichApi.cs:207`).
    Tell: `ReadAsStringAsync` / `ReadAsByteArrayAsync` / `CopyToAsync(new
    MemoryStream())` on a response body; `new byte[x.Length]` where the length
    comes from upstream or request input; a client left at the default
@@ -165,11 +165,11 @@ or not — re-check the line before trusting it.
 8. **Untrusted value interpolated into an outbound path or header** *(both)* — a
    value concatenated into an outbound URL path reshapes the request if it
    contains `/`, `?` or `#`; a value concatenated into a header can do the same to
-   the header set. The hand-written `ImmichApi` partial escapes its path segment
-   (`ImmichFrame.Core/Api/ImmichApi.cs:17`) but forwards the client's `Range`
-   header verbatim with `TryAddWithoutValidation`
-   (`ImmichFrame.Core/Api/ImmichApi.cs:22`). On the frontend the stream-URL
-   builder is the hardened example (`immichFrame.Web/src/lib/index.ts:60`).
+   the header set. `ImmichApi` takes ids as `Guid`s and leaves escaping the path
+   and query to Kiota, but forwards the client's `Range` header verbatim
+   (`ImmichFrame.Core/Immich/ImmichApi.cs:132`): Kiota adds a header without
+   validating it. On the frontend the stream-URL builder is the hardened example
+   (`immichFrame.Web/src/lib/index.ts:60`).
    Tell: string concatenation, `$"..."` or a template literal building a URL path
    or a header value; `TryAddWithoutValidation`; `new Uri(base + value)`. Sibling
    call sites escape and this one doesn't.
@@ -193,13 +193,18 @@ or not — re-check the line before trusting it.
    var v) && double.IsFinite(v)`, then range-check, then throw
    `SettingsNotValidException` on failure.
 
-10. **Upstream exception text reaching a log or an HTTP response** *(C#)* — the
-    NSwag-generated client throws `ApiException` carrying the upstream status and
-    the first 512 bytes of the Immich response body. Controllers catch it narrowly
-    — only `416` (`ImmichFrame.WebApi/Controllers/AssetController.cs:98`) — and let
-    everything else propagate to the framework handler. Any message built from a URL, a
-    settings value or an inner exception can carry an API key or an internal
-    hostname out with it.
+10. **Upstream exception text reaching a log or an HTTP response** *(C#)* — a call
+    to Immich that failed is an `ImmichApiException` carrying the upstream status
+    and the response body. Its `Message` leaves the body out; its `ToString()`,
+    which is what a logger writes, adds the first 512 characters of it, sanitised
+    (`ImmichFrame.Core/Immich/ImmichApiException.cs:30`). The frame's controller
+    catches it narrowly — only `416`
+    (`ImmichFrame.WebApi/Controllers/AssetController.cs:125`) — and lets everything
+    else propagate to the framework handler; the account picker catches all of it
+    and answers in words of its own
+    (`ImmichFrame.WebApi/Controllers/AdminImmichController.cs:324`). Any message
+    built from a URL, a settings value or an inner exception can carry an API key
+    or an internal hostname out with it.
     Tell: `ex.Message`/`ex.ToString()` written to a response body, or to a log,
     where the exception came from a client constructed with a secret; a broad
     `catch` that rethrows with `$"...{ex.Message}"`

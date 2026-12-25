@@ -1,6 +1,8 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
+using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
 
 namespace ImmichFrame.Core.Logic.Pool;
 
@@ -10,7 +12,7 @@ namespace ImmichFrame.Core.Logic.Pool;
 /// Nothing is paged out of Immich to be filtered here, so a source is no slower to draw from for being
 /// large, and an asset found under two sources is one asset rather than two.
 /// </summary>
-public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccountSettings accountSettings) : IAssetPool
+public class AccountSearchPool(IApiCache apiCache, IImmichApi immichApi, IAccountSettings accountSettings) : IAssetPool
 {
     // In the account's own cache, as everything an account caches is, under a name no other entry in
     // it could be taken for.
@@ -28,14 +30,8 @@ public class AccountSearchPool(IApiCache apiCache, ImmichApi immichApi, IAccount
         // while it loads, so whichever request started the load must not be able to cancel it for the
         // rest.
         var filter = SearchFilters.ForAccount(accountSettings, tagIds);
-        return await apiCache.GetOrAddAsync(AssetCountCacheKey, async () =>
-        {
-            var stats = await immichApi.SearchAssetStatisticsAsync(new StatisticsSearchDto
-            {
-                Filter = filter
-            }, CancellationToken.None);
-            return stats.Total;
-        });
+        return await apiCache.GetOrAddAsync(AssetCountCacheKey,
+            () => immichApi.CountAssetsAsync(new StatisticsSearchDto { Filter = filter }, CancellationToken.None));
     }
 
     public async Task<IEnumerable<AssetResponseDto>> GetAssets(int requested, CancellationToken ct = default)

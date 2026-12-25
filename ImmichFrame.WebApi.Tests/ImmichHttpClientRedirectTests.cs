@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Logic;
 using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Helpers.Config;
@@ -12,6 +13,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
+using RandomSearchDto = ImmichFrame.Core.Immich.Client.Models.RandomSearchDto;
 
 namespace ImmichFrame.WebApi.Tests;
 
@@ -65,7 +67,7 @@ public class ImmichHttpClientRedirectTests
             // keeping it back rather than never having had it.
             Assert.That(immich.Received, Has.One.Matches<ReceivedRequest>(request => request.HasHeader("X-API-KEY", ApiKey)));
 
-            // Handed back as it is: the generated client fails on a status it does not expect.
+            // Handed back as it is: ImmichApi fails on a status it does not expect.
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Found));
 
             Assert.That(elsewhere.Received, Is.Empty, "the redirect to another host was followed");
@@ -171,6 +173,32 @@ public class ImmichHttpClientRedirectTests
         });
     }
 
+    /// <summary>
+    /// The same of a search as ImmichFrame sends one. Its body is a stream, which sending it reads to
+    /// the end, and the redirected request has to carry all of it again.
+    /// </summary>
+    [TestCase(HttpStatusCode.TemporaryRedirect)]
+    [TestCase(HttpStatusCode.PermanentRedirect)]
+    public async Task Redirect_OfASearch_IsFollowedWithItsWholeBody(HttpStatusCode status)
+    {
+        // Arrange
+        var server = new ScriptedHandler(request => request.RequestUri!.AbsolutePath == "/api/search/random"
+            ? Redirected(status, "/immich/api/search/random")
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") });
+
+        using var client = Through(server);
+
+        // Act
+        await new ImmichApi(Immich, client).SearchRandomAsync(new RandomSearchDto { Size = 1 });
+
+        // Assert
+        Assert.That(server.Received.Select(request => $"{request.Method} {request.Uri.AbsolutePath} {request.Body}"), Is.EqualTo(new[]
+        {
+            """POST /api/search/random {"size":1}""",
+            """POST /immich/api/search/random {"size":1}"""
+        }));
+    }
+
     /// <summary>A server redirecting without end is given up on, and its last redirect handed back.</summary>
     [Test]
     public async Task Redirect_GoingRoundInCircles_IsHandedBackAfterTheLimit()
@@ -270,10 +298,26 @@ public class ImmichHttpClientRedirectTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            Received.Add((request.Method, request.RequestUri!, body));
+            Received.Add((request.Method, request.RequestUri!, await Sent(request.Content, cancellationToken)));
 
             return _answer(request);
+        }
+
+        /// <summary>
+        /// The body as a connection sends it, copied out of the content. Read out of it instead, the
+        /// content would keep a copy, and could be sent again whatever it was made of.
+        /// </summary>
+        private static async Task<string?> Sent(HttpContent? content, CancellationToken cancellationToken)
+        {
+            if (content is null)
+            {
+                return null;
+            }
+
+            using var sent = new MemoryStream();
+            await content.CopyToAsync(sent, cancellationToken);
+
+            return Encoding.UTF8.GetString(sent.ToArray());
         }
     }
 

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Models;
 using ImmichFrame.WebApi.Helpers;
@@ -102,7 +102,7 @@ namespace ImmichFrame.WebApi.Controllers
         [ProducesResponseType(typeof(FileStreamResult), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetImage(Guid id, string clientIdentifier = "", string profile = "")
         {
-            return await GetAsset(id, clientIdentifier, profile, assetType: AssetTypeEnum.IMAGE);
+            return await GetAsset(id, clientIdentifier, profile, assetType: AssetTypeEnum.Image);
         }
 
         [HttpGet("{id}/Asset", Name = "GetAsset")]
@@ -122,7 +122,7 @@ namespace ImmichFrame.WebApi.Controllers
             {
                 asset = await _logic.GetAsset(id, assetType, rangeHeader, HttpContext.RequestAborted);
             }
-            catch (ApiException ex) when (ex.StatusCode == 416)
+            catch (ImmichApiException ex) when (ex.StatusCode == 416)
             {
                 return StatusCode(StatusCodes.Status416RangeNotSatisfiable);
             }
@@ -202,7 +202,7 @@ namespace ImmichFrame.WebApi.Controllers
             {
                 var candidate = await _logic.GetNextAsset();
                 if (candidate == null) break;
-                if (candidate.Type == AssetTypeEnum.IMAGE)
+                if (candidate.Type == AssetTypeEnum.Image)
                 {
                     randomAsset = candidate;
                     break;
@@ -212,7 +212,7 @@ namespace ImmichFrame.WebApi.Controllers
             if (randomAsset == null)
                 throw new AssetNotFoundException("No image asset was found");
 
-            var asset = await _logic.GetAsset(randomAsset.Id, AssetTypeEnum.IMAGE);
+            var asset = await _logic.GetAsset(randomAsset.Id, AssetTypeEnum.Image);
 
             // Not the value logged above: the payload keeps the form existing automations match on.
             var notification = new AssetRequestedNotification(randomAsset.Id, clientIdentifier.ToLegacyWebhookClientIdentifier());

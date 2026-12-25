@@ -5,11 +5,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using NUnit.Framework.Constraints;
+using AssetResponseDto = ImmichFrame.Core.Models.AssetResponseDto;
+using AssetTypeEnum = ImmichFrame.Core.Models.AssetTypeEnum;
+using ExifResponseDto = ImmichFrame.Core.Models.ExifResponseDto;
 
 namespace ImmichFrame.Core.Tests.Logic.Pool
 {
@@ -29,7 +33,7 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
             _mockPool3 = new Mock<IAssetPool>();
         }
 
-        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalPath = $"/path/{id}.jpg", Type = AssetTypeEnum.IMAGE, ExifInfo = new ExifResponseDto() };
+        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalFileName = $"{id}.jpg", Type = AssetTypeEnum.Image, ExifInfo = new ExifResponseDto() };
 
         // Sets a pool up the way CachingApiAssetsPool behaves: its count is what it holds rather than
         // what it has left, so it does not drop as assets are handed out, and every call hands out
@@ -186,9 +190,9 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
 
             var accountSettings = new Mock<IAccountSettings>();
 
-            var immichApi = new Mock<ImmichApi>("", null!);
-            immichApi.Setup(api => api.SearchMemoriesAsync(It.IsAny<DateTimeOffset>(), null, null, null, null, null, null, null, null, It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<MemoryResponseDto> { new() { Assets = memories, Data = new OnThisDayDto { Year = DateTime.Now.Year - 1 } } });
+            var immichApi = new Mock<IImmichApi>();
+            immichApi.Setup(api => api.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<ImmichMemory> { new(DateTime.Now.Year - 1, memories) });
 
             _multiPool = new MultiAssetPool(new List<IAssetPool> { new MemoryAssetsPool(immichApi.Object, accountSettings.Object) });
 

@@ -1,4 +1,3 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Models;
 using ImmichFrame.WebApi.Controllers;
@@ -33,7 +32,7 @@ public class AssetControllerRandomImageAndInfoTests
         _asset = new AssetResponseDto
         {
             Id = Guid.NewGuid(),
-            Type = AssetTypeEnum.IMAGE,
+            Type = AssetTypeEnum.Image,
             Thumbhash = Thumbhash,
             LocalDateTime = DateTimeOffset.Parse("2023-10-26T10:00:00Z"),
         };
@@ -47,7 +46,7 @@ public class AssetControllerRandomImageAndInfoTests
 
         _logic = new Mock<IImmichFrameLogic>();
         _logic.Setup(logic => logic.GetNextAsset()).ReturnsAsync(_asset);
-        _logic.Setup(logic => logic.GetAsset(_asset.Id, AssetTypeEnum.IMAGE, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+        _logic.Setup(logic => logic.GetAsset(_asset.Id, AssetTypeEnum.Image, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => Image(new MemoryStream(ImageBytes, writable: false)));
         _logic.Setup(logic => logic.SendWebhookNotification(It.IsAny<IWebhookNotification>()))
             .Returns(Task.CompletedTask);
@@ -66,7 +65,7 @@ public class AssetControllerRandomImageAndInfoTests
         // Arrange
         var stream = new TrackingStream(ImageBytes);
         var owner = new TrackingDisposable();
-        _logic.Setup(logic => logic.GetAsset(_asset.Id, AssetTypeEnum.IMAGE, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+        _logic.Setup(logic => logic.GetAsset(_asset.Id, AssetTypeEnum.Image, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Image(stream, owner));
 
         // Act
@@ -121,9 +120,8 @@ public class AssetControllerRandomImageAndInfoTests
     public async Task GetRandomImageAndInfo_UnusableInput_StillReturnsTheImage(
         string? thumbhash, string? photoDateFormat, string? language, string expectedPhotoDate)
     {
-        // Arrange - the generated client and the settings both declare these non-nullable, but
-        // null is what actually arrives.
-        _asset.Thumbhash = thumbhash!;
+        // Arrange - the settings declare Language non-nullable, but null is what an empty key leaves
+        _asset.Thumbhash = thumbhash;
         _settings.PhotoDateFormat = photoDateFormat;
         _settings.Language = language!;
 

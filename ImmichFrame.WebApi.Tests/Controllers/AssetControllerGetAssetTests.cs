@@ -1,4 +1,3 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Models;
 using ImmichFrame.WebApi.Controllers;
@@ -48,7 +47,7 @@ public class AssetControllerGetAssetTests
         const long length = 10 * 1024 * 1024;
         var video = new UpstreamVideo(length);
         var owner = new TrackingDisposable();
-        _logic.Setup(logic => logic.GetAsset(_assetId, AssetTypeEnum.VIDEO, "bytes=0-", It.IsAny<CancellationToken>()))
+        _logic.Setup(logic => logic.GetAsset(_assetId, AssetTypeEnum.Video, "bytes=0-", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AssetResponse
             {
                 FileName = $"{_assetId}.mp4",
@@ -65,7 +64,7 @@ public class AssetControllerGetAssetTests
 
         // Act
         IActionResult? result = null;
-        Assert.That(async () => result = await controller.GetAsset(_assetId, assetType: AssetTypeEnum.VIDEO),
+        Assert.That(async () => result = await controller.GetAsset(_assetId, assetType: AssetTypeEnum.Video),
             Throws.Nothing, "a client that has gone is no error of the action's");
 
         // Assert
@@ -88,13 +87,13 @@ public class AssetControllerGetAssetTests
         // Arrange - Immich is asked on the request's own token, and is cancelled with it
         using var requestAborted = new CancellationTokenSource();
         requestAborted.Cancel();
-        _logic.Setup(logic => logic.GetAsset(_assetId, AssetTypeEnum.VIDEO, "bytes=0-", requestAborted.Token))
+        _logic.Setup(logic => logic.GetAsset(_assetId, AssetTypeEnum.Video, "bytes=0-", requestAborted.Token))
             .ThrowsAsync(new TaskCanceledException(null, null, requestAborted.Token));
         var controller = CreateController("bytes=0-", requestAborted);
 
         // Act
         IActionResult? result = null;
-        Assert.That(async () => result = await controller.GetAsset(_assetId, assetType: AssetTypeEnum.VIDEO),
+        Assert.That(async () => result = await controller.GetAsset(_assetId, assetType: AssetTypeEnum.Video),
             Throws.Nothing, "a client that has gone is no error of the action's");
 
         // Assert

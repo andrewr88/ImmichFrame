@@ -10,8 +10,8 @@ ARG VERSION
 
 ENV APP_VERSION=$VERSION
 
-# Restore dependencies with cache
-RUN dotnet restore
+# Restore dependencies with cache, and Kiota, which generates the Immich API client during publish
+RUN dotnet restore && dotnet tool restore
 
 # Stage 2: Publish .NET API
 FROM base-api AS publish-api

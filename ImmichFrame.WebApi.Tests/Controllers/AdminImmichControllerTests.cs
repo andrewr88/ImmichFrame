@@ -4,7 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.WebApi.Helpers.Admin;
 using ImmichFrame.WebApi.Services;
 using ImmichFrame.WebApi.Helpers.Config;
@@ -15,7 +15,6 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
-using Newtonsoft.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
@@ -1102,11 +1101,9 @@ public class AdminImmichControllerTests
     /// version check. The album handler is injectable because the two failure paths - a rejected key
     /// and a host that cannot be reached - are the whole point of two of these tests.
     /// <para>
-    /// The bodies are the generated response types serialized by the same library that reads them
-    /// back, rather than hand-written JSON. The Immich schema marks a good deal of each response
-    /// required-but-nullable, so a hand-written fixture missing one field fails to deserialize and
-    /// arrives here as "the server answered 200" - a fixture bug wearing the costume of the very
-    /// failure path these tests are checking.
+    /// The bodies are the generated response types as Immich would send them, rather than hand-written
+    /// JSON. The client reads leniently, so a field misspelled in a hand-written fixture - or renamed
+    /// in Immich since - would only go missing, and leave these tests checking an answer no Immich gives.
     /// </para>
     /// </summary>
     private static Mock<HttpMessageHandler> Immich(
@@ -1168,7 +1165,7 @@ public class AdminImmichControllerTests
         var last = page >= pages;
         var size = last ? 1 : perPage;
 
-        return JsonConvert.SerializeObject(new PeopleResponseDto
+        return ImmichApiMock.ImmichJson(new PeopleResponseDto
         {
             HasNextPage = !last,
             Hidden = 0,
@@ -1187,7 +1184,7 @@ public class AdminImmichControllerTests
         });
     }
 
-    private static readonly string AlbumsBody = JsonConvert.SerializeObject(new[]
+    private static readonly string AlbumsBody = ImmichApiMock.ImmichJson(new[]
     {
         new AlbumResponseDto
         {
@@ -1200,7 +1197,7 @@ public class AdminImmichControllerTests
         }
     });
 
-    private static readonly string TagsBody = JsonConvert.SerializeObject(new[]
+    private static readonly string TagsBody = ImmichApiMock.ImmichJson(new[]
     {
         new TagResponseDto
         {

@@ -4,9 +4,8 @@ import { isImageAsset, isVideoAsset } from '$lib/constants/asset-type';
 /**
  * Whether a person's birthday is today, by the calendar where the frame hangs.
  *
- * Immich keeps a birthday as a date alone, but the server passes it on as midnight at its own
- * offset - "1990-10-08T00:00:00+01:00" from a container running in Europe/Berlin. Read as a moment,
- * that midnight is still the 7th anywhere west of the server, so a frame in New York threw the
+ * A birthday is a date alone - "1990-10-08" - which `new Date` takes for midnight in UTC. Read as that
+ * moment, it is still the 7th anywhere west of Greenwich, so a frame in New York would throw the
  * confetti a day early and not at all on the day. The date is read as it was written instead, and
  * only today is read in the frame's own zone.
  */

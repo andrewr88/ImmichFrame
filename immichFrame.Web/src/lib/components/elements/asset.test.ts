@@ -10,7 +10,7 @@ function adaAt(
 ): AssetFaceResponseDto {
 	return {
 		id: 'face-1',
-		person: { id: 'person-1', name: 'Ada', thumbnailPath: '' },
+		person: { id: 'person-1', name: 'Ada' },
 		imageWidth: 1000,
 		imageHeight: 800,
 		boundingBoxX1: x * 1000 - 50,
@@ -46,7 +46,7 @@ describe('zoomOrigin: where a zoom closes in on a photo', () => {
 		{ faces: 'a face of nobody', list: [adaAt(0.25, 0.75, { person: undefined })] },
 		{
 			faces: 'a face of somebody nobody has named',
-			list: [adaAt(0.25, 0.75, { person: { id: 'person-2', name: '', thumbnailPath: '' } })]
+			list: [adaAt(0.25, 0.75, { person: { id: 'person-2', name: '' } })]
 		}
 	])('$faces, is no origin, and the zoom closes in on the middle', ({ list }) => {
 		// Act / Assert: it was 0% 0%, the top left corner, whenever Immich had a name for anyone in

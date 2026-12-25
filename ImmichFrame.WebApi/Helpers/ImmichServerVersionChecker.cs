@@ -1,5 +1,5 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic;
 using ImmichFrame.WebApi.Helpers.Config;
@@ -13,12 +13,13 @@ namespace ImmichFrame.WebApi.Helpers
         private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
 
         /// <summary>
-        /// The minimum Immich server version supported by this version of ImmichFrame. The Immich client
-        /// is generated from this version's API, and cannot read an older server's answer to a metadata
-        /// search: it lacks the <c>nextCursor</c> that v3.2.0 added and the client requires.
+        /// The minimum Immich server version supported by this version of ImmichFrame: the one whose API
+        /// the Immich client is generated from. An older server may lack what the client asks for, or
+        /// answer it differently - and the client leaves out what it does not find rather than fail, so
+        /// it is the version that has to say a server is too old.
         /// </summary>
-        public const int MinimumSupportedMajorVersion = 3;
-        public const int MinimumSupportedMinorVersion = 2;
+        public const int MinimumSupportedMajorVersion = 4;
+        public const int MinimumSupportedMinorVersion = 0;
         public const int MinimumSupportedPatchVersion = 0;
 
         public static readonly Version MinimumSupportedVersion = new(
@@ -49,7 +50,7 @@ namespace ImmichFrame.WebApi.Helpers
 
                 using var cts = new CancellationTokenSource(timeout);
                 var version = await immichApi.GetServerVersionAsync(cts.Token);
-                var versionString = $"{version.Major}.{version.Minor}.{version.Patch}";
+                var versionString = version.ToString();
 
                 if (!IsSupported(version))
                 {
@@ -130,7 +131,7 @@ namespace ImmichFrame.WebApi.Helpers
         /// is older than the minimum and may lack what ImmichFrame needs from it. A pre-release of
         /// any later version is still newer than the minimum.
         /// </summary>
-        private static bool IsSupported(ServerVersionResponseDto version)
+        private static bool IsSupported(ImmichServerVersion version)
         {
             var numeric = new Version((int)version.Major, (int)version.Minor, (int)version.Patch);
             if (numeric == MinimumSupportedVersion && version.Prerelease != null)

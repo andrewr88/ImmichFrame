@@ -1,10 +1,9 @@
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Helpers.Config;
 using ImmichFrame.WebApi.Helpers.Profiles;
@@ -85,9 +84,10 @@ public class ProfileResolutionTests
     [Test]
     public async Task AssetOneProfileHandedOutIsNotFoundThroughAnother()
     {
+        var id = Guid.NewGuid();
         var asset = new AssetResponseDto
         {
-            Id = Guid.NewGuid(),
+            Id = id,
             Type = AssetTypeEnum.IMAGE,
             Visibility = AssetVisibility.Timeline,
             OriginalPath = "/photos/kitchen.jpg",
@@ -105,15 +105,15 @@ public class ProfileResolutionTests
 
         // Handing the asset out is what records which of the kitchen's accounts holds it.
         var handedOut = await kitchen.GetNextAsset();
-        var foundByKitchen = await kitchen.GetAssetInfoById(asset.Id);
+        var foundByKitchen = await kitchen.GetAssetInfoById(id);
 
         Assert.Multiple(() =>
         {
             // Without these two, the refusal below could be nothing more than an asset that was never
             // recorded, or a server that never answers for it.
-            Assert.That(handedOut?.Id, Is.EqualTo(asset.Id));
-            Assert.That(foundByKitchen.Id, Is.EqualTo(asset.Id), "the profile that handed the asset out finds it again");
-            Assert.That(async () => await bedroom.GetAssetInfoById(asset.Id), Throws.InstanceOf<AssetNotFoundException>(),
+            Assert.That(handedOut?.Id, Is.EqualTo(id));
+            Assert.That(foundByKitchen.Id, Is.EqualTo(id), "the profile that handed the asset out finds it again");
+            Assert.That(async () => await bedroom.GetAssetInfoById(id), Throws.InstanceOf<AssetNotFoundException>(),
                 "none of the bedroom's accounts handed this asset out, so none of them may be asked for it");
         });
     }
@@ -280,8 +280,8 @@ public class ProfileResolutionTests
     {
         var immich = new Mock<HttpMessageHandler>().WithAssetStatistics(1);
 
-        Answer(immich, "/search/random", JsonSerializer.Serialize(new[] { asset }));
-        Answer(immich, $"/assets/{asset.Id}", JsonSerializer.Serialize(asset));
+        Answer(immich, "/search/random", ImmichApiMock.ImmichJson(new[] { asset }));
+        Answer(immich, $"/assets/{asset.Id}", ImmichApiMock.ImmichJson(asset));
 
         return immich;
     }

@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using BloomFilter;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -74,7 +74,7 @@ public class BloomFilterAssetAccountTracker(ILogger<BloomFilterAssetAccountTrack
                 {
                     answer = await f(entry.Key);
                 }
-                catch (Exception e) when (e is not ApiException { StatusCode: 416 }
+                catch (Exception e) when (e is not ImmichApiException { StatusCode: 416 }
                     && !(e is OperationCanceledException && ct.IsCancellationRequested))
                 {
                     _logger.LogWarning(e, "Failed to locate asset {assetId} in {entry.Key}. Must be false positive, trying next account.", assetId, entry.Key);

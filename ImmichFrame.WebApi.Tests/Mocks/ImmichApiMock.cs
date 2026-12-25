@@ -1,12 +1,15 @@
+using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.WebApi.Helpers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using Microsoft.Kiota.Abstractions.Serialization;
+using Microsoft.Kiota.Serialization.Json;
 using Moq;
 using Moq.Protected;
 
@@ -17,6 +20,32 @@ namespace ImmichFrame.WebApi.Tests.Mocks
     /// </summary>
     public static class ImmichApiMock
     {
+        /// <summary>
+        /// What Immich answers with for <paramref name="value"/>. Written from the models generated from
+        /// Immich's own spec, so a fixture the spec has moved on from fails to compile, rather than to be
+        /// read back.
+        /// </summary>
+        public static string ImmichJson(IParsable value)
+        {
+            using var writer = new JsonSerializationWriter();
+            writer.WriteObjectValue(null, value);
+            return Written(writer);
+        }
+
+        /// <inheritdoc cref="ImmichJson(IParsable)"/>
+        public static string ImmichJson<T>(IEnumerable<T> values) where T : IParsable
+        {
+            using var writer = new JsonSerializationWriter();
+            writer.WriteCollectionOfObjectValues(null, values);
+            return Written(writer);
+        }
+
+        private static string Written(JsonSerializationWriter writer)
+        {
+            using var json = new StreamReader(writer.GetSerializedContent());
+            return json.ReadToEnd();
+        }
+
         /// <summary>
         /// Sets up the handler to answer <c>GET server/version</c> - by default with a version this
         /// ImmichFrame supports. Every host sends that request at startup, to each server it is
@@ -63,10 +92,7 @@ namespace ImmichFrame.WebApi.Tests.Mocks
                 .ReturnsAsync(() => new HttpResponseMessage
                 {
                     StatusCode = HttpStatusCode.OK,
-                    Content = new StringContent(JsonSerializer.Serialize(new SearchStatisticsResponseDto
-                    {
-                        Total = images
-                    }))
+                    Content = new StringContent(ImmichJson(new SearchStatisticsResponseDto { Total = images }))
                 });
 
             return handler;

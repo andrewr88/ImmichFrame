@@ -10,13 +10,13 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Moq.Protected;
-using ImmichFrame.Core.Api;
+using ImmichFrame.Core.Immich.Client.Models;
 using ImmichFrame.WebApi.Controllers;
 using ImmichFrame.WebApi.Helpers.Config;
 using ImmichFrame.WebApi.Models;
 using ImmichFrame.WebApi.Tests.Mocks;
 using ImmichFrame.Core.Interfaces; // Added this back
-using System.Text.Json;
+using Microsoft.Kiota.Abstractions;
 using NUnit.Framework;
 
 namespace ImmichFrame.WebApi.Tests.Controllers
@@ -107,7 +107,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
             var expectedAssetId = Guid.NewGuid();
 
             // Account selection asks for the match count before the random pick.
-            var statsJson = JsonSerializer.Serialize(new SearchStatisticsResponseDto { Total = 1 });
+            var statsJson = ImmichApiMock.ImmichJson(new SearchStatisticsResponseDto { Total = 1 });
             _mockHttpMessageHandler.Protected()
                 .Setup<Task<HttpResponseMessage>>(
                     "SendAsync",
@@ -122,7 +122,7 @@ namespace ImmichFrame.WebApi.Tests.Controllers
 
             // Build the mock response from the generated DTOs so the test fails at
             // compile time (not at runtime) if the OpenAPI schema changes.
-            var randomJson = JsonSerializer.Serialize(new[] { BuildAssetResponse(expectedAssetId) });
+            var randomJson = ImmichApiMock.ImmichJson(new[] { BuildAssetResponse(expectedAssetId) });
             _mockHttpMessageHandler.Protected()
                 .Setup<Task<HttpResponseMessage>>(
                     "SendAsync",
@@ -198,6 +198,113 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                 Assert.That((string?)assets.Single()?["id"], Is.EqualTo(id.ToString()));
                 Assert.That((string?)assets.Single()?["type"], Is.EqualTo("image"));
             });
+        }
+
+        /// <summary>
+        /// Everything ImmichFrame tells the client of an asset, and nothing more: what the client shows,
+        /// it reads from here, and what else Immich says of an asset - its owner, where on the server it
+        /// is kept - stays here.
+        /// </summary>
+        [Test]
+        public async Task GetAssets_AnAsset_ReachesTheClientWithExactlyWhatImmichFrameTellsOfIt()
+        {
+            // Arrange
+            var (id, personId, tagId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            _accountSettings.ShowVideos = true;
+            var asset = BuildAssetResponse(id, AssetTypeEnum.VIDEO, duration: 5000);
+            asset.IsArchived = true;
+            asset.ExifInfo = new ExifResponseDto
+            {
+                City = "Bern", State = "Bern", Country = "Switzerland", Description = "By the river",
+                DateTimeOriginal = DateTimeOffset.Parse("2023-10-26T08:00:00Z"),
+                ExifImageWidth = 4000, ExifImageHeight = 3000, Orientation = "6", FileSizeInByte = 3221225472,
+                Make = "Make", Model = "Model", LensModel = "Lens", FNumber = 1.8, ExposureTime = "1/100",
+                FocalLength = 5.7, Iso = 100, Rating = 4
+            };
+            asset.People = [new PersonResponseDto { Id = personId, Name = "Alex", BirthDate = new Date(1990, 5, 17), ThumbnailPath = "/upload/alex.jpg" }];
+            asset.Tags = [new TagResponseDto { Id = tagId, Name = "Holiday", Value = "Trips/Holiday", Color = "#ffffff" }];
+            HoldAsset(asset);
+
+            // Act
+            var assets = JsonNode.Parse(await _factory.CreateClient().GetStringAsync("/api/Asset"))!.AsArray();
+
+            // Assert
+            var expected = JsonNode.Parse($$"""
+                {
+                  "id": "{{id}}", "type": "video", "originalFileName": "image.jpg",
+                  "localDateTime": "2023-10-26T10:00:00+00:00", "isArchived": true, "duration": 5000,
+                  "thumbhash": "I0cMCQS94XmImZeXmYd3d3g=",
+                  "exifInfo": {
+                    "city": "Bern", "state": "Bern", "country": "Switzerland", "dateTimeOriginal": "2023-10-26T08:00:00+00:00",
+                    "description": "By the river", "exifImageWidth": 4000, "exifImageHeight": 3000, "orientation": "6",
+                    "fileSizeInByte": 3221225472, "make": "Make", "model": "Model", "fNumber": 1.8, "exposureTime": "1/100",
+                    "focalLength": 5.7, "iso": 100, "rating": 4
+                  },
+                  "people": [{ "id": "{{personId}}", "name": "Alex", "birthDate": "1990-05-17" }],
+                  "tags": [{ "id": "{{tagId}}", "name": "Holiday", "value": "Trips/Holiday" }],
+                  "immichServerUrl": "http://mock-immich-server.com"
+                }
+                """);
+            Assert.That(assets.Single()!.ToJsonString(), Is.EqualTo(expected!.ToJsonString()));
+        }
+
+        /// <summary>
+        /// The faces of an asset, which the client zooms in on, each with who it is of - no one, for a
+        /// face Immich has not put a person to.
+        /// </summary>
+        [Test]
+        public async Task GetAssetFaces_ReturnsWhereEachFaceIsAndWhoItIsOf()
+        {
+            // Arrange
+            var (assetId, faceId, personId, unknownFaceId) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            HoldAsset(BuildAssetResponse(assetId));
+            ImmichAnswers($"/api/faces?id={assetId}", ImmichApiMock.ImmichJson(new[]
+            {
+                new AssetFaceResponseDto
+                {
+                    Id = faceId, BoundingBoxX1 = 10, BoundingBoxX2 = 20, BoundingBoxY1 = 30, BoundingBoxY2 = 40,
+                    ImageWidth = 100, ImageHeight = 200, Person = new PersonResponseDto { Id = personId, Name = "Alex" }
+                },
+                new AssetFaceResponseDto { Id = unknownFaceId, ImageWidth = 100, ImageHeight = 200 }
+            }));
+            var client = _factory.CreateClient();
+            await GetSlideshowContaining(client, assetId);
+
+            // Act
+            var faces = JsonNode.Parse(await client.GetStringAsync($"/api/Asset/{assetId}/AssetFaces"));
+
+            // Assert
+            var expected = JsonNode.Parse($$"""
+                [
+                  { "id": "{{faceId}}", "boundingBoxX1": 10, "boundingBoxX2": 20, "boundingBoxY1": 30, "boundingBoxY2": 40,
+                    "imageWidth": 100, "imageHeight": 200, "person": { "id": "{{personId}}", "name": "Alex", "birthDate": null } },
+                  { "id": "{{unknownFaceId}}", "boundingBoxX1": 0, "boundingBoxX2": 0, "boundingBoxY1": 0, "boundingBoxY2": 0,
+                    "imageWidth": 100, "imageHeight": 200, "person": null }
+                ]
+                """);
+            Assert.That(faces!.ToJsonString(), Is.EqualTo(expected!.ToJsonString()));
+        }
+
+        /// <summary>The albums an asset is in, which the client names beneath it.</summary>
+        [Test]
+        public async Task GetAlbumInfo_ReturnsTheAlbumsTheAssetIsIn()
+        {
+            // Arrange
+            var (assetId, albumId) = (Guid.NewGuid(), Guid.NewGuid());
+            HoldAsset(BuildAssetResponse(assetId));
+            ImmichAnswers($"/api/albums?assetId={assetId}", ImmichApiMock.ImmichJson(new[]
+            {
+                new AlbumResponseDto { Id = albumId, AlbumName = "Holidays 2024", AssetCount = 12, Description = "not shown" }
+            }));
+            var client = _factory.CreateClient();
+            await GetSlideshowContaining(client, assetId);
+
+            // Act
+            var albums = JsonNode.Parse(await client.GetStringAsync($"/api/Asset/{assetId}/AlbumInfo"));
+
+            // Assert
+            var expected = JsonNode.Parse($$"""[{ "id": "{{albumId}}", "albumName": "Holidays 2024", "assetCount": 12 }]""");
+            Assert.That(albums!.ToJsonString(), Is.EqualTo(expected!.ToJsonString()));
         }
 
         // Builds a valid AssetResponseDto from the generated client types. Only the
@@ -648,8 +755,8 @@ namespace ImmichFrame.WebApi.Tests.Controllers
         /// </summary>
         private void HoldAsset(AssetResponseDto asset)
         {
-            var statistics = JsonSerializer.Serialize(new SearchStatisticsResponseDto { Total = 1 });
-            var drawn = JsonSerializer.Serialize(new[] { asset });
+            var statistics = ImmichApiMock.ImmichJson(new SearchStatisticsResponseDto { Total = 1 });
+            var drawn = ImmichApiMock.ImmichJson(new[] { asset });
 
             _mockHttpMessageHandler.Protected()
                 .Setup<Task<HttpResponseMessage>>(
@@ -675,6 +782,16 @@ namespace ImmichFrame.WebApi.Tests.Controllers
                     Content = new StringContent(drawn)
                 });
         }
+
+        // Has the mocked Immich answer the requests for exactly this path and query with a JSON body.
+        private void ImmichAnswers(string pathAndQuery, string json) =>
+            _mockHttpMessageHandler.Protected()
+                .Setup<Task<HttpResponseMessage>>(
+                    "SendAsync",
+                    ItExpr.Is<HttpRequestMessage>(req => req.RequestUri!.PathAndQuery == pathAndQuery),
+                    ItExpr.IsAny<CancellationToken>()
+                )
+                .ReturnsAsync(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
 
         /// <summary>
         /// Gives the frame a webhook and returns every notification it is sent, in the order they

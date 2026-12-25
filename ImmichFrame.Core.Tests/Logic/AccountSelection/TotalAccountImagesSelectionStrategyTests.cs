@@ -1,8 +1,8 @@
 using Moq;
 using NUnit.Framework;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.AccountSelection;
+using ImmichFrame.Core.Models;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ImmichFrame.Core.Tests.Logic.AccountSelection
@@ -35,8 +35,8 @@ namespace ImmichFrame.Core.Tests.Logic.AccountSelection
         private static AssetResponseDto CreateAsset() => new()
         {
             Id = Guid.NewGuid(),
-            OriginalPath = "/path/asset.jpg",
-            Type = AssetTypeEnum.IMAGE,
+            OriginalFileName = "asset.jpg",
+            Type = AssetTypeEnum.Image,
         };
 
         [Test]

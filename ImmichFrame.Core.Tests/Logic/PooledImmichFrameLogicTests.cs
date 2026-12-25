@@ -1,6 +1,5 @@
 using System.Net;
 using System.Security.Cryptography;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic;
@@ -149,9 +148,9 @@ public class PooledImmichFrameLogicTests
             .ReturnsAsync(ImageResponse(new UpstreamBody(Image)));
 
         // Act
-        Assert.That(async () => await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE), Throws.InstanceOf<IOException>());
+        Assert.That(async () => await _sut.GetAsset(_assetId, AssetTypeEnum.Image), Throws.InstanceOf<IOException>());
         var cachedAfterFailure = Directory.GetFiles(_cacheDirectory);
-        var retried = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE));
+        var retried = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.Image));
 
         // Assert - nothing is left for a later request, or a restart, to serve as the image; the
         // failed response is let go of rather than keeping its connection; the retry asks Immich.
@@ -178,9 +177,9 @@ public class PooledImmichFrameLogicTests
         })));
 
         // Act
-        var first = _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE);
+        var first = _sut.GetAsset(_assetId, AssetTypeEnum.Image);
         await begun.WaitAsync().WaitAsync(WaitLimit);
-        var second = _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE);
+        var second = _sut.GetAsset(_assetId, AssetTypeEnum.Image);
         // A second request that fails outright never begins a download to wait for.
         await Task.WhenAny(second, begun.WaitAsync()).WaitAsync(WaitLimit);
         finish.SetResult();
@@ -200,7 +199,7 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => ImageResponse(body));
 
         // Act
-        var asset = await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE);
+        var asset = await _sut.GetAsset(_assetId, AssetTypeEnum.Image);
         await asset.FileStream.DisposeAsync();
 
         // Assert - the image is served from the cache, so nothing reads the response after the
@@ -218,9 +217,9 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => ImageResponse(new UpstreamBody(Image), contentType));
 
         // Act
-        var downloaded = await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE);
+        var downloaded = await _sut.GetAsset(_assetId, AssetTypeEnum.Image);
         await downloaded.FileStream.DisposeAsync();
-        var cached = await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE);
+        var cached = await _sut.GetAsset(_assetId, AssetTypeEnum.Image);
         var cachedImage = await ReadAll(cached);
 
         // Assert - and the second request is answered from the cache
@@ -245,7 +244,7 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => ImageResponse(new UpstreamBody(Image)));
 
         // Act
-        var served = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE));
+        var served = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.Image));
 
         // Assert
         Assert.Multiple(() =>
@@ -276,8 +275,8 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => ImageResponse(new UpstreamBody(Image)));
 
         // Act
-        var first = await ReadAll(await logic.GetAsset(_assetId, AssetTypeEnum.IMAGE));
-        var second = await ReadAll(await logic.GetAsset(_assetId, AssetTypeEnum.IMAGE));
+        var first = await ReadAll(await logic.GetAsset(_assetId, AssetTypeEnum.Image));
+        var second = await ReadAll(await logic.GetAsset(_assetId, AssetTypeEnum.Image));
 
         // Assert - served both times, from one request to Immich each, and the operator told which
         // directory to fix once rather than for every image
@@ -313,7 +312,7 @@ public class PooledImmichFrameLogicTests
         await tracker.RecordAssetLocation(logic, _assetId);
 
         // Act
-        var asset = await tracker.ForAsset(_assetId, account => account.GetAsset(_assetId, AssetTypeEnum.IMAGE));
+        var asset = await tracker.ForAsset(_assetId, account => account.GetAsset(_assetId, AssetTypeEnum.Image));
 
         // Assert
         Assert.That(await ReadAll(asset), Is.EqualTo(Image));
@@ -334,7 +333,7 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => ImageResponse(new UpstreamBody(Image)));
 
         // Act
-        var served = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE));
+        var served = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.Image));
 
         // Assert
         Assert.Multiple(() =>
@@ -388,9 +387,9 @@ public class PooledImmichFrameLogicTests
     /// for an answer nobody will read. Each request GetAsset can make: the image, the whole video, a
     /// range of it, and the asset's info when its type is not given.
     /// </summary>
-    [TestCase(AssetTypeEnum.IMAGE, null)]
-    [TestCase(AssetTypeEnum.VIDEO, null)]
-    [TestCase(AssetTypeEnum.VIDEO, "bytes=0-")]
+    [TestCase(AssetTypeEnum.Image, null)]
+    [TestCase(AssetTypeEnum.Video, null)]
+    [TestCase(AssetTypeEnum.Video, "bytes=0-")]
     [TestCase(null, null)]
     public async Task GetAsset_CallerGivesUpWhileImmichIsAnswering_CancelsTheRequestToImmich(
         AssetTypeEnum? assetType, string? range)
@@ -608,8 +607,8 @@ public class PooledImmichFrameLogicTests
     /// Only images and videos are shown. Anything else is not found, rather than streamed from the
     /// endpoint that plays videos.
     /// </summary>
-    [TestCase(AssetTypeEnum.AUDIO)]
-    [TestCase(AssetTypeEnum.OTHER)]
+    [TestCase(AssetTypeEnum.Audio)]
+    [TestCase(AssetTypeEnum.Other)]
     public void GetAsset_NeitherImageNorVideo_NotFoundWithoutAskingImmich(AssetTypeEnum assetType)
     {
         // Act / Assert
@@ -631,7 +630,7 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => ImageResponse(new UpstreamBody(Image)));
 
         // Act
-        var served = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.IMAGE));
+        var served = await ReadAll(await _sut.GetAsset(_assetId, AssetTypeEnum.Image));
 
         // Assert
         Assert.That(served, Is.EqualTo(Image));
@@ -658,7 +657,7 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => VideoResponse(contentLength: 1234, contentType: "video/quicktime"));
 
         // Act
-        var asset = await _sut.GetAsset(_assetId, AssetTypeEnum.VIDEO);
+        var asset = await _sut.GetAsset(_assetId, AssetTypeEnum.Video);
         using (asset.Owner)
         await using (asset.FileStream)
         {
@@ -674,7 +673,7 @@ public class PooledImmichFrameLogicTests
         ImmichServes(() => VideoResponse());
 
         // Act
-        var asset = await _sut.GetAsset(_assetId, AssetTypeEnum.VIDEO);
+        var asset = await _sut.GetAsset(_assetId, AssetTypeEnum.Video);
         using (asset.Owner)
         await using (asset.FileStream)
         {

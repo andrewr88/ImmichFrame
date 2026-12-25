@@ -1,5 +1,5 @@
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Helpers.Admin;
 using ImmichFrame.WebApi.Models;
@@ -73,7 +73,7 @@ public class AdminImmichController(
 
         try
         {
-            var albums = await api.GetAllAlbumsAsync(null, null, null, null, null, cancellationToken);
+            var albums = await api.GetAllAlbumsAsync(cancellationToken);
 
             return albums
                 .Select(album => new AdminImmichAlbumDto(album.Id, album.AlbumName, album.AssetCount))
@@ -116,8 +116,7 @@ public class AdminImmichController(
                 // behalf, and the request token is the only thing that says so.
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var response = await api.GetAllPeopleAsync(
-                    null, null, page, PeoplePageSize, withHidden: false, cancellationToken);
+                var response = await api.GetPeopleAsync(page, PeoplePageSize, cancellationToken);
 
                 total = response.Total;
                 people.AddRange(response.People.Select(person => new AdminImmichPersonDto(person.Id, person.Name)));
@@ -128,11 +127,11 @@ public class AdminImmichController(
                     // Reported as truncated when it did claim more, because then the read stopped
                     // short of what the server said it had, and saying otherwise would be the same
                     // lie the cap exists to avoid.
-                    truncated = response.HasNextPage == true;
+                    truncated = response.HasNextPage;
                     break;
                 }
 
-                if (response.HasNextPage != true)
+                if (!response.HasNextPage)
                 {
                     break;
                 }
@@ -236,9 +235,9 @@ public class AdminImmichController(
             // not to second-guess the label.
             Response.Headers["X-Content-Type-Options"] = "nosniff";
 
-            return File(thumbnail.Stream, ImageContentType(thumbnail.Headers));
+            return File(thumbnail.Stream, ImageContentType(thumbnail.ContentType));
         }
-        catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        catch (ImmichApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
         {
             return Problem("That person is not on the Immich server any more.",
                 statusCode: StatusCodes.Status404NotFound);
@@ -256,7 +255,7 @@ public class AdminImmichController(
     private bool TryConnect(
         AdminImmichAccountRefDto request,
         string operation,
-        out ImmichApi api,
+        out IImmichApi api,
         out string host,
         out ObjectResult refusal)
     {
@@ -289,12 +288,8 @@ public class AdminImmichController(
     /// turns this endpoint into script execution on the admin origin.
     /// </para>
     /// </summary>
-    private static string ImageContentType(IReadOnlyDictionary<string, IEnumerable<string>> headers)
-    {
-        var declared = headers.TryGetValue("Content-Type", out var values) ? values.FirstOrDefault() : null;
-
-        return UpstreamContentType.Allowlisted(declared, AllowedImageTypes, "image/jpeg");
-    }
+    private static string ImageContentType(string? declared) =>
+        UpstreamContentType.Allowlisted(declared, AllowedImageTypes, "image/jpeg");
 
     private static readonly string[] AllowedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 
@@ -310,7 +305,7 @@ public class AdminImmichController(
     private static bool IsUpstreamFailure(Exception exception, CancellationToken cancellationToken) =>
         exception switch
         {
-            ApiException => true,
+            ImmichApiException => true,
             HttpRequestException => true,
             OperationCanceledException => !cancellationToken.IsCancellationRequested,
             _ => false
@@ -330,7 +325,7 @@ public class AdminImmichController(
     {
         switch (exception)
         {
-            case ApiException { StatusCode: StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden }:
+            case ImmichApiException { StatusCode: StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden }:
                 _logger.LogWarning("The Immich server at '{sanitizedHost}' rejected the API key reading {operation}.",
                     host.SanitizeString(), operation);
 
@@ -338,7 +333,7 @@ public class AdminImmichController(
                     $"The Immich server at {host} rejected that API key. Check the key and try again.",
                     statusCode: StatusCodes.Status400BadRequest);
 
-            case ApiException api:
+            case ImmichApiException api:
                 _logger.LogWarning("The Immich server at '{sanitizedHost}' answered {status} reading {operation}.",
                     host.SanitizeString(), api.StatusCode, operation);
 

@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
-using ImmichFrame.Core.Api;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Helpers;
+using ImmichFrame.Core.Immich;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.Core.Logic.Pool;
 using ImmichFrame.Core.Models;
@@ -25,7 +25,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     private readonly ILogger<PooledImmichFrameLogic> _logger;
     private readonly IApiCache _apiCache;
     private readonly IAssetPool _pool;
-    private readonly ImmichApi _immichApi;
+    private readonly IImmichApi _immichApi;
 
     // The only names an image is ever cached under: GetImageAsset saves a WebP preview as .webp
     // and anything else as .jpeg.
@@ -123,11 +123,11 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
         return await _pool.GetAssets(25);
     }
 
-    public async Task<AssetResponseDto> GetAssetInfoById(Guid assetId) => await _immichApi.GetAssetInfoAsync(assetId, null, null);
+    public async Task<AssetResponseDto> GetAssetInfoById(Guid assetId) => await _immichApi.GetAssetInfoAsync(assetId);
 
     public async Task<IEnumerable<AssetFaceResponseDto>> GetAssetFacesById(Guid assetId) => await _immichApi.GetFacesAsync(assetId);
 
-    public async Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId) => await _immichApi.GetAllAlbumsAsync(assetId, null, null, null, null);
+    public async Task<IEnumerable<AlbumResponseDto>> GetAlbumInfoById(Guid assetId) => await _immichApi.GetAlbumsForAssetAsync(assetId);
 
     public async Task<long> GetTotalAssets() => await _pool.GetAssetCount();
 
@@ -135,13 +135,11 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     {
         if (!assetType.HasValue)
         {
-            var assetInfo = await _immichApi.GetAssetInfoAsync(id, null, null, ct);
-            if (assetInfo == null)
-                throw new AssetNotFoundException($"Assetinfo for asset '{id}' was not found!");
+            var assetInfo = await _immichApi.GetAssetInfoAsync(id, ct);
             assetType = assetInfo.Type;
         }
 
-        if (assetType == AssetTypeEnum.IMAGE)
+        if (assetType == AssetTypeEnum.Image)
         {
             var (fileName, contentType, fileStream) = await GetImageAsset(id, ct);
             return new AssetResponse
@@ -156,7 +154,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
             };
         }
 
-        if (assetType == AssetTypeEnum.VIDEO)
+        if (assetType == AssetTypeEnum.Video)
         {
             return await GetVideoAsset(id, rangeHeader, ct);
         }
@@ -184,19 +182,10 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     /// Asks Immich for an image's preview, and names it by its media type: a WebP preview .webp, and
     /// anything else .jpeg.
     /// </summary>
-    private async Task<(FileResponse response, string fileName, string ContentType)> RequestImage(Guid id, CancellationToken ct)
+    private async Task<(ImmichFileResponse response, string fileName, string ContentType)> RequestImage(Guid id, CancellationToken ct)
     {
-        // edited: true applies Immich's crop or rotation; an asset with no edits falls back to the original.
-        var data = await _immichApi.ViewAssetAsync(true, id, string.Empty, AssetMediaSize.Preview, null, ct);
-
-        if (data == null)
-            throw new AssetNotFoundException($"Asset {id} was not found!");
-
-        var contentType = "";
-        if (data.Headers.ContainsKey("Content-Type"))
-        {
-            contentType = data.Headers["Content-Type"].FirstOrDefault() ?? "";
-        }
+        var response = await _immichApi.GetAssetPreviewAsync(id, ct);
+        var contentType = response.ContentType ?? "";
 
         // Compared as a media type - ignoring case and parameters - and without ToLower, which in a
         // Turkish culture turns "IMAGE" into "ımage".
@@ -204,7 +193,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
             && string.Equals(mediaType.MediaType, "image/webp", StringComparison.OrdinalIgnoreCase);
         var ext = isWebp ? "webp" : "jpeg";
 
-        return (data, $"{id}.{ext}", contentType);
+        return (response, $"{id}.{ext}", contentType);
     }
 
     private bool CachingImages => _generalSettings.DownloadImages && Volatile.Read(ref _imageCacheFailed) == 0;
@@ -296,7 +285,7 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
             await using (var download = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write))
             {
                 awaitingImmich = true;
-                FileResponse response;
+                ImmichFileResponse response;
                 (response, fileName, contentType) = await RequestImage(id, ct);
 
                 // The image is served from the cache, so the response is done with once the copy has
@@ -393,34 +382,21 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
 
     private async Task<AssetResponse> GetVideoAsset(Guid id, string? rangeHeader, CancellationToken cancellationToken)
     {
-        var videoResponse = string.IsNullOrEmpty(rangeHeader)
-            ? await _immichApi.PlayAssetVideoAsync(id, null, null, cancellationToken)
-            : await _immichApi.PlayAssetVideoWithRangeAsync(id, rangeHeader, cancellationToken);
-
-        var contentType = videoResponse.Headers.TryGetValue("Content-Type", out var ct)
-            ? ct.FirstOrDefault() ?? "video/mp4"
-            : "video/mp4";
-
-        var contentRange = videoResponse.Headers.TryGetValue("Content-Range", out var cr)
-            ? cr.FirstOrDefault()
-            : null;
-
-        long? contentLength = videoResponse.Headers.TryGetValue("Content-Length", out var cl)
-            && long.TryParse(cl.FirstOrDefault(), out var clValue) ? clValue : null;
+        var videoResponse = await _immichApi.PlayAssetVideoAsync(id, rangeHeader, cancellationToken);
 
         return new AssetResponse
         {
             FileName = $"{id}.mp4",
-            ContentType = contentType,
+            ContentType = videoResponse.ContentType ?? "video/mp4",
             FileStream = videoResponse.Stream,
-            ContentRange = contentRange,
+            ContentRange = videoResponse.ContentRange,
             // Partial only when a range was asked for. AssetController passes a partial response on as
             // it stands - its status, its Content-Range, none of the attachment disposition a whole one
             // gets - so taking the server's word for it let a server answering a whole request with a
             // 206 decide how that response was served. A part nobody asked for is served as the whole.
             IsPartial = videoResponse.StatusCode == 206 && !string.IsNullOrEmpty(rangeHeader),
             Owner = videoResponse,
-            ContentLength = contentLength
+            ContentLength = videoResponse.ContentLength
         };
     }
 

@@ -21,16 +21,9 @@ function asset(
 	return {
 		id,
 		type,
-		checksum: '',
-		createdAt: '',
-		fileCreatedAt: '',
-		fileModifiedAt: '',
+		isArchived: false,
 		localDateTime: '',
 		originalFileName: id,
-		originalPath: '',
-		ownerId: 'owner-1',
-		updatedAt: '',
-		visibility: api.AssetVisibility.Timeline,
 		...extra
 	};
 }
@@ -74,8 +67,8 @@ describe('isBirthdayToday: a frame in New York, west of the server sending the b
 	});
 
 	it.each([
-		// Immich keeps a birthday as a date alone; the server sends it on as midnight at the offset
-		// of whatever zone its container runs in.
+		// The server sends a birthday on as Immich keeps it, a date alone. It used to send midnight, at
+		// the offset of whatever zone its container ran in, and a date is read out of that all the same.
 		{ sent: 'midnight in UTC', birthDate: '1990-10-08T00:00:00+00:00' },
 		{ sent: 'midnight in Berlin', birthDate: '1990-10-08T00:00:00+01:00' },
 		{ sent: 'midnight in New York', birthDate: '1990-10-08T00:00:00-04:00' },

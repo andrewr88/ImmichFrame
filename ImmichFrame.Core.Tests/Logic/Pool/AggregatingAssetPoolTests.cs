@@ -1,6 +1,6 @@
 using NUnit.Framework;
-using ImmichFrame.Core.Api; // For AssetResponseDto
 using ImmichFrame.Core.Logic.Pool; // For AggregatingAssetPool
+using ImmichFrame.Core.Models; // For AssetResponseDto
 
 namespace ImmichFrame.Core.Tests.Logic.Pool
 {
@@ -25,7 +25,7 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
             }
         }
 
-        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalPath = $"/path/{id}.jpg", Type = AssetTypeEnum.IMAGE, ExifInfo = new ExifResponseDto() };
+        private AssetResponseDto CreateAsset(string id) => new AssetResponseDto { Id = FixtureHelpers.GuidFor(id), OriginalFileName = $"{id}.jpg", Type = AssetTypeEnum.Image, ExifInfo = new ExifResponseDto() };
 
         [Test]
         public async Task GetAssets_StopsAtTheFirstMissingAsset()
