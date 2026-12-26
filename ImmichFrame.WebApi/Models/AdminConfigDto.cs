@@ -216,6 +216,8 @@ public class AdminAccountSettingsDto
         ImmichServerUrl = settings.ImmichServerUrl;
         ApiKeyFile = settings.ApiKeyFile;
         ShowMemories = settings.ShowMemories;
+        ShowOnThisDayMemories = settings.ShowOnThisDayMemories;
+        ShowBirthdayMemories = settings.ShowBirthdayMemories;
         ShowFavorites = settings.ShowFavorites;
         ShowArchived = settings.ShowArchived;
         ShowVideos = settings.ShowVideos;
@@ -304,6 +306,8 @@ public class AdminAccountSettingsDto
 
     public string? ApiKeyFile { get; set; }
     public bool? ShowMemories { get; set; }
+    public bool? ShowOnThisDayMemories { get; set; }
+    public bool? ShowBirthdayMemories { get; set; }
     public bool? ShowFavorites { get; set; }
     public bool? ShowArchived { get; set; }
     public bool? ShowVideos { get; set; }

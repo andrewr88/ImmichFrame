@@ -68,6 +68,8 @@ export type AdminAccountSettingsDto = {
     apiKeyFromFile?: boolean;
     apiKeyFile?: string | null;
     showMemories?: boolean | null;
+    showOnThisDayMemories?: boolean | null;
+    showBirthdayMemories?: boolean | null;
     showFavorites?: boolean | null;
     showArchived?: boolean | null;
     showVideos?: boolean | null;

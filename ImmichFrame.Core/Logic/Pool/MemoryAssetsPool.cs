@@ -20,16 +20,22 @@ public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSett
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
 
-        // On this day, and no other kind: Immich makes a memory of a person's birthday too, and the year
-        // of that one is the year they were born, rather than the year its photos were taken - which is
-        // what the description below counts from.
-        var memories = await immichApi.SearchMemoriesAsync(today, MemoryType.On_this_day, ct);
+        // One request for each kind of memory the account shows. One that fails fails the whole load,
+        // because what loads is kept until midnight: a kind passed over would be missing all day.
+        var memories = new List<ImmichMemory>();
+        foreach (var type in ShownMemoryTypes())
+        {
+            memories.AddRange(await immichApi.SearchMemoriesAsync(today, type, ct));
+        }
 
         var memoryAssets = new List<AssetResponseDto>();
         foreach (var memory in memories)
         {
             var assets = memory.Assets.ToList();
-            var yearsAgo = today.Year - memory.Year;
+
+            // The year of a birthday is the year the person was born, rather than the year its photos
+            // were taken, so each of those is dated by its own.
+            var yearTaken = memory.Type == MemoryType.Birthday ? null : memory.Year;
 
             if (!accountSettings.ShowVideos)
             {
@@ -47,6 +53,7 @@ public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSett
 
                 // ExifInfo is optional in the Immich API, so the full asset info can lack it too
                 asset.ExifInfo ??= new ExifResponseDto();
+                var yearsAgo = today.Year - (yearTaken ?? asset.LocalDateTime.Year);
                 asset.ExifInfo.Description = $"{yearsAgo} {(yearsAgo == 1 ? "year" : "years")} ago";
             }
 
@@ -54,6 +61,19 @@ public class MemoryAssetsPool(IImmichApi immichApi, IAccountSettings accountSett
         }
 
         return await ShownByAccount(memoryAssets);
+    }
+
+    private IEnumerable<MemoryType> ShownMemoryTypes()
+    {
+        if (accountSettings.ShowOnThisDayMemories)
+        {
+            yield return MemoryType.On_this_day;
+        }
+
+        if (accountSettings.ShowBirthdayMemories)
+        {
+            yield return MemoryType.Birthday;
+        }
     }
 
     /// <summary>

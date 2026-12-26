@@ -69,8 +69,10 @@ public record ImmichPeoplePage(IReadOnlyList<PersonResponseDto> People, long Tot
 /// <param name="NextCursor">What to ask for the next page with, or null when this is the last one.</param>
 public record ImmichAssetIdsPage(IReadOnlyList<Guid> AssetIds, string? NextCursor);
 
-/// <param name="Year">The year the memory is of.</param>
-public record ImmichMemory(int Year, IReadOnlyList<AssetResponseDto> Assets);
+/// <param name="Year">
+/// The year an on-this-day memory's photos were taken in, but the year the person was born for a birthday.
+/// </param>
+public record ImmichMemory(MemoryType? Type, int? Year, IReadOnlyList<AssetResponseDto> Assets);
 
 /// <summary>
 /// A binary response from Immich. Owns the underlying HTTP response: dispose it once the stream has been read.

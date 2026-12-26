@@ -220,6 +220,16 @@ export const generalSections: { title: string; blurb: string; props: GeneralProp
 
 export const accountFields: Record<AccountProp, FieldSpec> = {
 	showMemories: { label: 'Show memories', kind: 'boolean' },
+	showOnThisDayMemories: {
+		label: 'Show on this day memories',
+		kind: 'boolean',
+		help: 'Only used when Show memories is on.'
+	},
+	showBirthdayMemories: {
+		label: 'Show birthday memories',
+		kind: 'boolean',
+		help: 'Only used when Show memories is on. Immich makes these for people with a birth date.'
+	},
 	showFavorites: { label: 'Show favorites', kind: 'boolean' },
 	showArchived: { label: 'Show archived', kind: 'boolean' },
 	showVideos: { label: 'Show videos', kind: 'boolean' },
@@ -631,11 +641,23 @@ export function newAccount(): EditableAccount {
 }
 
 /**
+ * The account settings that are on until they are switched off, for a selection with nothing else to
+ * start from. Left undefined, a setting shows as off and is not sent, and the server has it on.
+ */
+const ON_BY_DEFAULT: AdminAccountSettingsDto = {
+	showOnThisDayMemories: true,
+	showBirthdayMemories: true
+};
+
+/**
  * What an entry shows from an account it has just been given, seeded from what it was already
  * showing where there is such a copy - so that ticking an inherited account and saving without
  * further edits changes nothing but which configuration the values are written in.
  */
-export function newSelection(key: string, from: AdminAccountSettingsDto = {}): AccountSelection {
+export function newSelection(
+	key: string,
+	from: AdminAccountSettingsDto = ON_BY_DEFAULT
+): AccountSelection {
 	// The handle and the key belong to the account and are put back on the way out; carrying the
 	// read's copy of them here would only be something to go stale.
 	const values: AdminAccountSettingsDto = { ...from, id: undefined, apiKey: undefined };

@@ -189,10 +189,11 @@ namespace ImmichFrame.Core.Tests.Logic.Pool
             var memories = new List<AssetResponseDto> { CreateAsset("m1"), CreateAsset("m2"), CreateAsset("m3") };
 
             var accountSettings = new Mock<IAccountSettings>();
+            accountSettings.SetupGet(s => s.ShowOnThisDayMemories).Returns(true);
 
             var immichApi = new Mock<IImmichApi>();
             immichApi.Setup(api => api.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new List<ImmichMemory> { new(DateTime.Now.Year - 1, memories) });
+                .ReturnsAsync(new List<ImmichMemory> { new(MemoryType.On_this_day, DateTime.Now.Year - 1, memories) });
 
             _multiPool = new MultiAssetPool(new List<IAssetPool> { new MemoryAssetsPool(immichApi.Object, accountSettings.Object) });
 

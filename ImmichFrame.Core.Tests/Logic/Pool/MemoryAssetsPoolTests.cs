@@ -30,6 +30,9 @@ public class MemoryAssetsPoolTests
         _mockImmichApi = new Mock<IImmichApi>();
         _mockAccountSettings = new Mock<IAccountSettings>();
 
+        // One kind of memory, so that Immich is searched once. The tests of the other turn it on.
+        ShowMemories(onThisDay: true, birthdays: false);
+
         _memoryAssetsPool = new MemoryAssetsPool(_mockImmichApi.Object, _mockAccountSettings.Object);
     }
 
@@ -66,7 +69,7 @@ public class MemoryAssetsPoolTests
         var memories = new List<ImmichMemory>();
         for (int i = 0; i < memoryCount; i++)
         {
-            memories.Add(new ImmichMemory(memoryYear, CreateSampleAssets(assetsPerMemory, withExifInAssets, memoryYear, assetType)));
+            memories.Add(new ImmichMemory(MemoryType.On_this_day, memoryYear, CreateSampleAssets(assetsPerMemory, withExifInAssets, memoryYear, assetType)));
         }
         return memories;
     }
@@ -90,10 +93,14 @@ public class MemoryAssetsPoolTests
         _mockImmichApi.Verify(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    [Test]
-    public async Task LoadAssets_SearchesTheMemoriesOfToday()
+    [TestCase(true, true, MemoryType.On_this_day, MemoryType.Birthday, TestName = "LoadAssets_BothKindsOfMemoryShown_SearchesTodayForEach")]
+    [TestCase(true, false, MemoryType.On_this_day, TestName = "LoadAssets_OnlyOnThisDayShown_SearchesTodayForItAlone")]
+    [TestCase(false, true, MemoryType.Birthday, TestName = "LoadAssets_OnlyBirthdaysShown_SearchesTodayForThemAlone")]
+    [TestCase(false, false, TestName = "LoadAssets_NeitherKindOfMemoryShown_SearchesForNeither")]
+    public async Task LoadAssets_SearchesTodayForTheKindsOfMemoryShown(bool onThisDay, bool birthdays, params MemoryType[] expected)
     {
         // Arrange
+        ShowMemories(onThisDay, birthdays);
         var searches = new List<(DateOnly Day, MemoryType Type)>();
         _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()))
             .Callback<DateOnly, MemoryType, CancellationToken>((day, type, _) => searches.Add((day, type)))
@@ -104,12 +111,97 @@ public class MemoryAssetsPoolTests
         await _memoryAssetsPool.GetAssets(1, CancellationToken.None);
 
         // Assert - Immich works out which memories are "on this day" from the date it is given, which a
-        // run that straddles midnight may see either side of. Its other kinds of memory are not asked for.
-        var search = searches.Single();
+        // run that straddles midnight may see either side of
         Assert.Multiple(() =>
         {
-            Assert.That(search.Day, Is.EqualTo(before).Or.EqualTo(DateOnly.FromDateTime(DateTime.Now)));
-            Assert.That(search.Type, Is.EqualTo(MemoryType.On_this_day));
+            Assert.That(searches.Select(search => search.Type), Is.EquivalentTo(expected));
+            Assert.That(searches.Select(search => search.Day), Has.All.EqualTo(before).Or.All.EqualTo(DateOnly.FromDateTime(DateTime.Now)));
+        });
+    }
+
+    /// <summary>
+    /// A birthday's year is the year the person was born. Counted from that, every photo of them would
+    /// be as old as they are. Each is dated by its own local date instead, as are those of a memory
+    /// Immich gives no year for.
+    /// </summary>
+    [TestCase(MemoryType.Birthday, 40, TestName = "LoadAssets_BirthdayMemory_CountsTheYearsSinceEachPhotoWasTaken")]
+    [TestCase(MemoryType.On_this_day, null, TestName = "LoadAssets_MemoryWithoutAYear_CountsTheYearsSinceEachPhotoWasTaken")]
+    public async Task LoadAssets_MemoryNotOfItsPhotosYear_CountsTheYearsSinceEachPhotoWasTaken(MemoryType type, int? memoryYearsAgo)
+    {
+        // Arrange
+        ShowMemories(onThisDay: type == MemoryType.On_this_day, birthdays: type == MemoryType.Birthday);
+        var thisYear = DateTime.Now.Year;
+        var lastYears = Remembered();
+        var older = Remembered();
+        lastYears.LocalDateTime = new DateTimeOffset(thisYear - 1, 6, 10, 12, 0, 0, TimeSpan.Zero);
+        older.LocalDateTime = new DateTimeOffset(thisYear - 5, 6, 10, 12, 0, 0, TimeSpan.Zero);
+        ImmichRemembers(type, thisYear - memoryYearsAgo, lastYears, older);
+
+        // Act
+        await AllShown();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(lastYears.ExifInfo!.Description, Is.EqualTo("1 year ago"));
+            Assert.That(older.ExifInfo!.Description, Is.EqualTo("5 years ago"));
+        });
+    }
+
+    /// <summary>
+    /// A photo of a person taken on one of their birthdays is in both of the day's memories, and each
+    /// search answers with a copy of it.
+    /// </summary>
+    [Test]
+    public async Task GetAssets_PhotoInBothKindsOfMemory_IsCountedAndShownOnce()
+    {
+        // Arrange
+        ShowMemories(onThisDay: true, birthdays: true);
+        var photo = Remembered();
+        var sameAgain = Remembered();
+        sameAgain.Id = photo.Id;
+        ImmichRemembers(MemoryType.On_this_day, DateTime.Now.Year - 2, photo);
+        ImmichRemembers(MemoryType.Birthday, DateTime.Now.Year - 40, sameAgain);
+
+        // Act
+        var count = await _memoryAssetsPool.GetAssetCount(CancellationToken.None);
+        var shown = await AllShown();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(count, Is.EqualTo(1));
+            Assert.That(shown.Select(asset => asset.Id), Is.EqualTo(new[] { photo.Id }));
+        });
+    }
+
+    /// <summary>
+    /// A search that fails is not taken for a kind of memory there is none of, whatever Immich found
+    /// wrong with it: what loads is kept until midnight, so that kind would be missing all day. The
+    /// request fails instead, and the next one searches again.
+    /// </summary>
+    [TestCase(MemoryType.On_this_day, MemoryType.Birthday, TestName = "GetAssets_OnThisDaySearchFails_FailsAndSearchesAgainNextTime")]
+    [TestCase(MemoryType.Birthday, MemoryType.On_this_day, TestName = "GetAssets_BirthdaySearchFails_FailsAndSearchesAgainNextTime")]
+    public async Task GetAssets_SearchForOneKindOfMemoryFails_FailsAndSearchesAgainNextTime(MemoryType failing, MemoryType answered)
+    {
+        // Arrange - Immich's answer to a kind of memory it does not know, and an ordinary one after it
+        ShowMemories(onThisDay: true, birthdays: true);
+        var fromAnswered = Remembered();
+        var fromFailing = Remembered();
+        ImmichRemembers(answered, DateTime.Now.Year - 2, fromAnswered);
+        _mockImmichApi.SetupSequence(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), failing, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ImmichApiException("GET /memories", 400, """{"message":"Validation failed","errors":[{"path":["type"]}]}"""))
+            .ReturnsAsync(new List<ImmichMemory> { new(failing, DateTime.Now.Year - 2, [fromFailing]) });
+
+        // Act
+        var thrown = Assert.ThrowsAsync<ImmichApiException>(AllShown);
+        var shownNextTime = await AllShown();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(thrown!.StatusCode, Is.EqualTo(400));
+            Assert.That(shownNextTime, Is.EquivalentTo(new[] { fromAnswered, fromFailing }));
         });
     }
 
@@ -565,10 +657,21 @@ public class MemoryAssetsPoolTests
         People = new List<PersonResponseDto>()
     };
 
+    private void ShowMemories(bool onThisDay, bool birthdays)
+    {
+        _mockAccountSettings.SetupGet(s => s.ShowOnThisDayMemories).Returns(onThisDay);
+        _mockAccountSettings.SetupGet(s => s.ShowBirthdayMemories).Returns(birthdays);
+    }
+
     // Has Immich find one memory today, holding exactly these assets.
     private void ImmichRemembers(params AssetResponseDto[] assets) =>
         _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), It.IsAny<MemoryType>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<ImmichMemory> { new(DateTime.Now.Year - 2, assets) });
+            .ReturnsAsync(new List<ImmichMemory> { new(MemoryType.On_this_day, DateTime.Now.Year - 2, assets) });
+
+    // Has Immich find one memory of this kind today, whatever it finds of the other.
+    private void ImmichRemembers(MemoryType type, int? year, params AssetResponseDto[] assets) =>
+        _mockImmichApi.Setup(x => x.SearchMemoriesAsync(It.IsAny<DateOnly>(), type, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<ImmichMemory> { new(type, year, assets) });
 
     // Has Immich find exactly these assets in the excluded albums, on a single page.
     private void ExcludedAlbumsHold(params Guid[] assetIds) =>

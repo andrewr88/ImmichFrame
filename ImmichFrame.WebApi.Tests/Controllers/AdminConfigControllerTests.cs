@@ -1522,6 +1522,33 @@ public class AdminConfigControllerTests
         });
     }
 
+    /// <summary>
+    /// A configuration from before there were kinds of memory to choose between names neither. It has
+    /// both on, in the frame and in the editor alike, so that turning ShowMemories on shows memories.
+    /// </summary>
+    [TestCase("Settings.json", SettingsJson, TestName = "Config_JsonWithoutTheKindsOfMemory_HasBothOn")]
+    [TestCase("Settings.yml", SettingsAsYaml, TestName = "Config_YamlWithoutTheKindsOfMemory_HasBothOn")]
+    [TestCase("Settings.json", SettingsV1Json, TestName = "Config_LegacySchemaWithoutTheKindsOfMemory_HasBothOn")]
+    public async Task Config_WithoutTheKindsOfMemory_HasBothOn(string fileName, string settings)
+    {
+        // Arrange
+        WriteSettings(fileName, settings);
+        using var factory = CreateFactory();
+
+        // Act
+        var running = factory.Services.GetRequiredService<IConfigCatalog>().Default.Accounts.Single();
+        var edited = (await GetConfig(factory.CreateClient())).Default.Accounts.Single();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(running.ShowOnThisDayMemories, Is.True);
+            Assert.That(running.ShowBirthdayMemories, Is.True);
+            Assert.That(edited.ShowOnThisDayMemories, Is.True);
+            Assert.That(edited.ShowBirthdayMemories, Is.True);
+        });
+    }
+
     [Test]
     // Windows has no mode bits for SetMode to take the write bit off with, so there the directory stays
     // writable and the host starts.
@@ -2462,10 +2489,10 @@ public class AdminConfigControllerTests
     }
 
     /// <summary>
-    /// Accounts have to stay as sparse as everything else. Writing all sixteen settings out would
-    /// freeze today's built-in defaults into the file, so a later change to one of them would stop
-    /// reaching any installation that had used the editor - the same drift the declared-key machinery
-    /// exists to prevent, one level down.
+    /// Accounts have to stay as sparse as everything else. Writing every setting out would freeze
+    /// today's built-in defaults into the file, so a later change to one of them would stop reaching
+    /// any installation that had used the editor - the same drift the declared-key machinery exists to
+    /// prevent, one level down.
     /// </summary>
     [Test]
     public async Task SaveConfig_WritesOnlyTheAccountSettingsThatDifferFromTheDefaults()
@@ -2482,12 +2509,47 @@ public class AdminConfigControllerTests
         {
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-            // ShowVideos survives because the file spelled it out; the other eleven defaults do not
-            // appear at all.
+            // ShowVideos survives because the file spelled it out; the settings left at their defaults
+            // do not appear at all.
             Assert.That(saved?["Accounts"]?[0]?.AsObject().Select(pair => pair.Key),
                 Is.EquivalentTo(new[] { "ImmichServerUrl", "ApiKey", "ShowVideos" }));
             Assert.That(saved?["Accounts"]?[1]?.AsObject().Select(pair => pair.Key),
                 Is.EquivalentTo(new[] { "ImmichServerUrl", "ApiKey" }));
+        });
+    }
+
+    /// <summary>
+    /// A kind of memory is shown unless it is switched off, so off is what a save has to write and the
+    /// next read to report. The other kind stays at its default, and out of the stored settings.
+    /// </summary>
+    [TestCase(false, true, "ShowOnThisDayMemories", TestName = "SaveConfig_OnThisDayMemoriesSwitchedOff_AreReadBackAsOff")]
+    [TestCase(true, false, "ShowBirthdayMemories", TestName = "SaveConfig_BirthdayMemoriesSwitchedOff_AreReadBackAsOff")]
+    public async Task SaveConfig_OneKindOfMemorySwitchedOff_IsReadBackAsOff(bool onThisDay, bool birthdays, string written)
+    {
+        // Arrange
+        WriteSettings("Settings.json", SettingsJson);
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+        var config = await GetConfig(client);
+        config.Default.Accounts.Single().ShowOnThisDayMemories = onThisDay;
+        config.Default.Accounts.Single().ShowBirthdayMemories = birthdays;
+
+        // Act
+        var response = await Put(client, config);
+        var readBack = (await GetConfig(client)).Default.Accounts.Single();
+        var running = factory.Services.GetRequiredService<IConfigCatalog>().Default.Accounts.Single();
+        var saved = JsonNode.Parse(StoredText(factory));
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(readBack.ShowOnThisDayMemories, Is.EqualTo(onThisDay));
+            Assert.That(readBack.ShowBirthdayMemories, Is.EqualTo(birthdays));
+            Assert.That(running.ShowOnThisDayMemories, Is.EqualTo(onThisDay));
+            Assert.That(running.ShowBirthdayMemories, Is.EqualTo(birthdays));
+            Assert.That(saved?["Accounts"]?[0]?.AsObject().Select(pair => pair.Key),
+                Is.EquivalentTo(new[] { "ImmichServerUrl", "ApiKey", written }));
         });
     }
 

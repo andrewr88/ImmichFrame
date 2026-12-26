@@ -145,6 +145,11 @@ Accounts:
     ImagesFromDate: null  # Date
     # If this is set, memories are displayed.
     ShowMemories: false  # boolean
+    # Which memories `ShowMemories` displays. Turning both of these off is the same as turning it off.
+    # Immich's "on this day" memories: photos taken on today's date in earlier years.
+    ShowOnThisDayMemories: true  # boolean
+    # Immich's birthday memories. Immich makes them for people who have a birth date set.
+    ShowBirthdayMemories: true  # boolean
     # If this is set, favorites are displayed.
     ShowFavorites: false  # boolean
     # If this is set, assets marked archived are displayed.

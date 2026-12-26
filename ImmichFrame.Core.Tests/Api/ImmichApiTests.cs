@@ -216,6 +216,35 @@ public class ImmichApiTests
     }
 
     /// <summary>
+    /// A birthday's year is the year the person was born. What kind of memory it is has to come through
+    /// for that to be told from the year its photos were taken, and so does the local date of each of
+    /// them, which is what they are dated by instead.
+    /// </summary>
+    [Test]
+    public async Task SearchMemoriesAsync_Birthday_IsReadWithItsKindAndItsPhotosOwnDates()
+    {
+        // Arrange - Immich writes a local date as though it were UTC, so its year is read as it stands
+        ImmichAnswers($$$"""
+            [{"id":"{{{Guid.NewGuid()}}}","type":"birthday","data":{"year":1985,"personId":"{{{Guid.NewGuid()}}}","personName":"Alex"},
+              "assets":[{"id":"{{{Guid.NewGuid()}}}","type":"IMAGE","localDateTime":"2019-12-31T23:30:00.000Z"}]}]
+            """);
+        using var client = new HttpClient(_immich.Object);
+
+        // Act
+        var memories = await new ImmichApi(Server, client).SearchMemoriesAsync(new DateOnly(2026, 6, 1), MemoryType.Birthday);
+
+        // Assert
+        var memory = memories.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(_requested.Single().PathAndQuery, Is.EqualTo("/api/memories?for=2026-06-01&type=birthday"));
+            Assert.That(memory.Type, Is.EqualTo(MemoryType.Birthday));
+            Assert.That(memory.Year, Is.EqualTo(1985));
+            Assert.That(memory.Assets.Single().LocalDateTime.Year, Is.EqualTo(2019));
+        });
+    }
+
+    /// <summary>
     /// An Immich newer than the client answers with things it does not know, and one older leaves out
     /// things it does. Neither is a reason to fail an asset that has what is needed to show it.
     /// </summary>

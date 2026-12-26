@@ -87,6 +87,8 @@ export interface ReadDocument {
 function defaultValues(): AdminAccountSettingsDto {
 	return {
 		showMemories: false,
+		showOnThisDayMemories: true,
+		showBirthdayMemories: true,
 		showFavorites: false,
 		showArchived: false,
 		showVideos: false,

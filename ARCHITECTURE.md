@@ -59,8 +59,8 @@ with its config models.
    ImmichFrame uses, `ImmichApi` implements it, and `ImmichMapping` turns each response into
    ImmichFrame's own DTOs (`ImmichFrame.Core/Models/ImmichDtos.cs`), which are also what the web
    client is served. Requests alone use the generated types - the search bodies (`SearchFilters`) and
-   the kind of memory - with `NullDateFilter` for the explicit JSON `null` that Kiota leaves out
-   (used for "not trashed").
+   the kind of memory, which `ImmichMemory` hands back - with `NullDateFilter` for the explicit JSON
+   `null` that Kiota leaves out (used for "not trashed").
    `ImmichApi` has Kiota build requests and read JSON, but sends them itself on the `HttpClient` it
    is given, so that the handlers registered on that client in `Program.cs` are the only ones that act
    on redirects and response sizes. An answer other than a 200 or 206, or one that cannot be read, is
@@ -129,7 +129,8 @@ Profile names are validated in `ConfigCatalog`: `^[A-Za-z0-9_-]{1,64}$`, case-in
   favourites, albums, people and tags each become an **OR branch**, and an account that narrows to
   none has no `or` and shows its whole library. Tags are resolved from their full path to ids
   (cached). Omitted when the account is memories-only.
-- `MemoryAssetsPool` — "on this day" memories, which do not come from search, so it applies the
+- `MemoryAssetsPool` — "on this day" and birthday memories, one request for each kind the account
+  shows; an account showing neither has memories off. They do not come from search, so it applies the
   account's filters itself (videos, archived, date range, rating) and drops assets in excluded
   albums, fetched by paging a metadata search by cursor (stopping if Immich repeats a cursor).
   Cached until local midnight (`DailyApiCache`).

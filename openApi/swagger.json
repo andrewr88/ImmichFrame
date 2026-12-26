@@ -1062,6 +1062,14 @@
             "type": "boolean",
             "nullable": true
           },
+          "showOnThisDayMemories": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "showBirthdayMemories": {
+            "type": "boolean",
+            "nullable": true
+          },
           "showFavorites": {
             "type": "boolean",
             "nullable": true

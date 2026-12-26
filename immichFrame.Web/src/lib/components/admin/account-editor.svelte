@@ -72,10 +72,8 @@
 
 <h5 class="kicker">{title}</h5>
 
-<!-- A switch and the name of what it turns on. None of the four booleans carries help text in the
-     model, so today that is all this renders - but it renders it the way the two groups below do,
-     stacked under the label, because a `help` added to one of them in `admin-config.ts` would
-     otherwise be dropped here without a word. -->
+<!-- A switch and the name of what it turns on, with whatever `help` `admin-config.ts` gives it
+     stacked under the label, the way the two groups below render theirs. -->
 <div class="group includes">
 	{#each includes as prop (prop)}
 		<div class="include">
@@ -140,7 +138,7 @@
 	/*
 	 * The panel's body. The card it sits in - the border, the header strip above it and this body's
 	 * own padding - belongs to `entry-editor.svelte`, which owns the panel; what is here is the
-	 * twelve settings and the three groups they fall into.
+	 * settings and the three groups they fall into.
 	 *
 	 * Everything below is coloured against the panel card's `--color-surface`: the body carries no
 	 * fill of its own, so the card shows through it.

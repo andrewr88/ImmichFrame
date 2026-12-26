@@ -109,7 +109,8 @@ internal static class ImmichMapping
     }
 
     public static ImmichMemory ToModel(this Api.MemoryResponseDto memory) => new(
-        Require(memory.Data?.Year, "memory year"),
+        memory.Type,
+        memory.Data?.Year,
         Require(memory.Assets, "memory assets").Select(a => a.ToModel()).ToList());
 
     /// <summary>

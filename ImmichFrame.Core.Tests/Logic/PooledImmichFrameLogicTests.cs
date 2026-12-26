@@ -45,6 +45,10 @@ public class PooledImmichFrameLogicTests
         _accountSettings.SetupGet(s => s.ImmichServerUrl).Returns("http://immich.test");
         _accountSettings.SetupGet(s => s.ApiKey).Returns("api-key");
 
+        // As an account has them until it is told otherwise.
+        _accountSettings.SetupGet(s => s.ShowOnThisDayMemories).Returns(true);
+        _accountSettings.SetupGet(s => s.ShowBirthdayMemories).Returns(true);
+
         // Immich is faked below the generated client, so the tests see the same response objects,
         // and the same need to dispose them, as a real server produces.
         _immich = new Mock<HttpMessageHandler>();
@@ -532,14 +536,18 @@ public class PooledImmichFrameLogicTests
     }
 
     /// <summary>
-    /// An account showing nothing but its memories draws on them alone. Built with the library search
-    /// beside them, it would show its whole library as well.
+    /// An account showing nothing but its memories, of either kind or both, draws on them alone. Built
+    /// with the library search beside them, it would show its whole library as well.
     /// </summary>
-    [Test]
-    public async Task GetAssets_AccountShowingMemoriesOnly_DoesNotSearchTheLibrary()
+    [TestCase(true, true, TestName = "GetAssets_AccountShowingMemoriesOnly_DoesNotSearchTheLibrary")]
+    [TestCase(true, false, TestName = "GetAssets_AccountShowingOnThisDayMemoriesOnly_DoesNotSearchTheLibrary")]
+    [TestCase(false, true, TestName = "GetAssets_AccountShowingBirthdayMemoriesOnly_DoesNotSearchTheLibrary")]
+    public async Task GetAssets_AccountShowingMemoriesOnly_DoesNotSearchTheLibrary(bool onThisDay, bool birthdays)
     {
         // Arrange
         _accountSettings.SetupGet(s => s.ShowMemories).Returns(true);
+        _accountSettings.SetupGet(s => s.ShowOnThisDayMemories).Returns(onThisDay);
+        _accountSettings.SetupGet(s => s.ShowBirthdayMemories).Returns(birthdays);
         var requests = ImmichFindsNothing();
         using var logic = await CreateLogic();
 
@@ -552,6 +560,41 @@ public class PooledImmichFrameLogicTests
             Assert.That(requests, Has.Some.StartsWith("GET /api/memories"));
             Assert.That(requests, Has.None.Contains("/search/"));
         });
+    }
+
+    /// <summary>
+    /// With both kinds of memory switched off, an account asks Immich for exactly what it does with
+    /// ShowMemories off: its library, or the sources it narrows to. Taken for one showing only its
+    /// memories, it would skip the library search and show nothing at all.
+    /// </summary>
+    [TestCase(false, TestName = "GetAssets_BothKindsOfMemoryOff_SearchesTheLibraryAsWithMemoriesOff")]
+    [TestCase(true, TestName = "GetAssets_BothKindsOfMemoryOffBesideFavorites_SearchesForThemAsWithMemoriesOff")]
+    public async Task GetAssets_BothKindsOfMemoryOff_AsksImmichForWhatItDoesWithMemoriesOff(bool showFavorites)
+    {
+        // Arrange
+        _accountSettings.SetupGet(s => s.ShowFavorites).Returns(showFavorites);
+        _accountSettings.SetupGet(s => s.ShowOnThisDayMemories).Returns(false);
+        _accountSettings.SetupGet(s => s.ShowBirthdayMemories).Returns(false);
+
+        // Act
+        var memoriesOff = await RequestsWith(showMemories: false);
+        var bothKindsOff = await RequestsWith(showMemories: true);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(bothKindsOff, Is.EquivalentTo(memoriesOff));
+            Assert.That(bothKindsOff, Has.Some.StartsWith("POST /api/search/random"));
+        });
+
+        async Task<List<string>> RequestsWith(bool showMemories)
+        {
+            _accountSettings.SetupGet(s => s.ShowMemories).Returns(showMemories);
+            var requests = ImmichFindsNothing();
+            using var logic = await CreateLogic();
+            await logic.GetAssets();
+            return requests;
+        }
     }
 
     /// <summary>

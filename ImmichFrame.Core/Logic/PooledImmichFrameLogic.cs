@@ -98,14 +98,18 @@ public class PooledImmichFrameLogic : IAccountImmichFrameLogic, IDisposable
     {
         var pools = new List<IAssetPool>();
 
+        // With every kind of memory switched off, memories are off, rather than on with none to show.
+        var showMemories = accountSettings.ShowMemories
+            && (accountSettings.ShowOnThisDayMemories || accountSettings.ShowBirthdayMemories);
+
         // Memories-only skips the library search. Every other case needs it: for the whole library when
         // the account narrows to nothing, and otherwise for the sources it narrows to.
-        if (!accountSettings.ShowMemories || SearchFilters.HasConfiguredSource(accountSettings))
+        if (!showMemories || SearchFilters.HasConfiguredSource(accountSettings))
         {
             pools.Add(new AccountSearchPool(_apiCache, _immichApi, accountSettings));
         }
 
-        if (accountSettings.ShowMemories)
+        if (showMemories)
         {
             pools.Add(new MemoryAssetsPool(_immichApi, accountSettings));
         }

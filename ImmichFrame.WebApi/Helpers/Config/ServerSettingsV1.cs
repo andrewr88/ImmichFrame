@@ -138,6 +138,8 @@ public class ServerSettingsV1Adapter(ServerSettingsV1 _delegate) : IServerSettin
         public string ApiKey => _delegate.ApiKey;
         public string? ApiKeyFile => null;  // V1 settings didn't support paths to api keys.
         public bool ShowMemories => _delegate.ShowMemories;
+        public bool ShowOnThisDayMemories => true;  // V1 settings didn't tell the kinds of memory apart.
+        public bool ShowBirthdayMemories => true;
         public bool ShowFavorites => _delegate.ShowFavorites;
         public bool ShowArchived => _delegate.ShowArchived;
         public bool ShowVideos => _delegate.ShowVideos;

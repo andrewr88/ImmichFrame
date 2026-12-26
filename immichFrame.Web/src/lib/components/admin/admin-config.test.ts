@@ -235,6 +235,22 @@ describe('toUpdate: round-tripping an untouched configuration', () => {
 	});
 });
 
+describe('addAccount: the kinds of memory', () => {
+	it('an account just added, has both on, as the server does for one that names neither', () => {
+		// Arrange
+		const { config } = open({ default: { accounts: [{ label: 'Att' }] } });
+
+		// Act
+		addAccount(config).label = 'Mum';
+
+		// Assert: left undefined they would show as off, and be saved as on.
+		expect(accountWritten(toUpdate(config), DEFAULT_NAME, 'Mum')).toMatchObject({
+			showOnThisDayMemories: true,
+			showBirthdayMemories: true
+		});
+	});
+});
+
 describe('toUpdate: secrets', () => {
 	/** What one configuration is saved with once its webhook is edited, both having one as read. */
 	function savedWith(entryName: string, secret: SecretEdit) {
