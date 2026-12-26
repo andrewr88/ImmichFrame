@@ -2,7 +2,6 @@ using System.Text.Json;
 using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Models;
-using YamlDotNet.Serialization;
 
 namespace ImmichFrame.WebApi.Helpers.Config;
 
@@ -31,13 +30,14 @@ public class ConfigLoader(ILogger<ConfigLoader> _logger)
     /// </summary>
     internal ConfigSource DescribeSource(string configPath)
     {
-        // A settings file that will not parse leaves LoadCatalogRaw in one of two places: the
-        // environment branch, if two environment variables happen to match a v1 property name, or the
-        // bare failure at the end if they do not. Neither may be reported as where this installation is
-        // configured from while that file is there: the import tells the operator what it found, and
-        // "this installation is configured from environment variables" is a lie that hides a trailing
-        // comma - and, on an installation whose settings file is perfectly real, a lie that hides the
-        // file.
+        // A settings file that cannot be read fails LoadCatalogRaw with the current-schema reader's own
+        // error, unless it looks like a v1 file. One that does, and that the v1 reader refuses as well,
+        // leaves LoadCatalogRaw in one of two places: the environment branch, if two environment
+        // variables happen to match a v1 property name, or the bare failure at the end if they do not.
+        // Neither may be reported as where this installation is configured from while that file is
+        // there: the import tells the operator what it found, and "this installation is configured from
+        // environment variables" is a lie that hides a mistyped value - and, on an installation whose
+        // settings file is perfectly real, a lie that hides the file.
         var present = FindExistingConfigFile(configPath);
 
         ConfigSource source;
@@ -79,7 +79,7 @@ public class ConfigLoader(ILogger<ConfigLoader> _logger)
             {
                 return (LoadCatalogJson(jsonConfigPath), new ConfigSource(ConfigFormat.Json, jsonConfigPath, false));
             }
-            catch (Exception e)
+            catch (Exception e) when (LooksLikeV1(ConfigFormat.Json, jsonConfigPath))
             {
                 _logger.LogWarning("Failed to load config as current version JSON. ({errorMessage})", e.Message);
             }
@@ -103,7 +103,7 @@ public class ConfigLoader(ILogger<ConfigLoader> _logger)
             {
                 return (LoadCatalogYaml(ymlConfigPath), new ConfigSource(ConfigFormat.Yaml, ymlConfigPath, false));
             }
-            catch (Exception e)
+            catch (Exception e) when (LooksLikeV1(ConfigFormat.Yaml, ymlConfigPath))
             {
                 _logger.LogWarning("Failed to load config as current version YAML. ({errorMessage})", e.Message);
             }
@@ -144,6 +144,52 @@ public class ConfigLoader(ILogger<ConfigLoader> _logger)
         throw new ImmichFrameException("Failed to load configuration");
     }
 
+    /// <summary>
+    /// The settings a v1 file declares at its top level, spelled as the v1 readers bind them: by
+    /// property name, and case-sensitively, as neither reader is told otherwise.
+    /// </summary>
+    private static readonly HashSet<string> V1Keys =
+        typeof(ServerSettingsV1).GetProperties().Select(property => property.Name).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The top-level sections only the current schema has.</summary>
+    private static readonly HashSet<string> CurrentSchemaKeys =
+        new([ConfigKeys.General, ConfigKeys.Accounts, ConfigKeys.Profiles], StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether a settings file the current-schema reader refused looks like a v1 file, and so is handed
+    /// to the v1 reader next: a v1 setting at its top level, and none of the current schema's sections.
+    /// Where it does not, the current-schema reader's own error is what the load fails with, and
+    /// nothing is imported.
+    /// <para>
+    /// The v1 readers cannot be left to decide. They bind any mapping and skip every key they do not
+    /// know, so a file refused for anything at all - a value of the wrong type, a typo, nothing
+    /// ImmichFrame reads - came back as a single account with no server and no key. The v1 settings
+    /// validate nothing, so that was imported for good, and the file never read again. Keys are
+    /// matched as those readers match them, case and all: a key they would not bind is no sign of a
+    /// v1 file.
+    /// </para>
+    /// <para>
+    /// Never a file that does not parse, either. The v1 readers take the second of two keys of the
+    /// same name without a word, so a file refused for declaring one would come back as a v1 file
+    /// whichever schema it is written in. Its keys are read through the very document the
+    /// current-schema reader used, so what that reader refused as unreadable, the v1 reader never sees.
+    /// </para>
+    /// </summary>
+    private static bool LooksLikeV1(ConfigFormat format, string path)
+    {
+        IReadOnlyCollection<string> keys;
+        try
+        {
+            keys = CreateDocument(format, ReadConfigFile(path)).Keys;
+        }
+        catch (Exception ex) when (ex is ImmichFrameException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return !keys.Any(CurrentSchemaKeys.Contains) && keys.Any(V1Keys.Contains);
+    }
+
     internal ConfigCatalog LoadCatalogJson(string configPath)
         => BuildCatalog(new JsonConfigDocument(ReadConfigFile(configPath)));
 
@@ -162,9 +208,17 @@ public class ConfigLoader(ILogger<ConfigLoader> _logger)
     /// validate a rewritten file before that file reaches the disk, so that the same shape check and
     /// the same profile-name rules apply to a saved configuration as to a loaded one.
     /// </summary>
-    internal static IConfigDocument CreateDocument(ConfigFormat format, string text) => format switch
+    /// <param name="format">The format <paramref name="text"/> is written in.</param>
+    /// <param name="text">The document.</param>
+    /// <param name="stored">
+    /// True for the document read back out of the settings database, and for nothing else. JSON then
+    /// takes the last value of a key given twice, where a file to import or a configuration to save is
+    /// refused for one: see <see cref="JsonConfigDocument"/>. YAML refuses one either way, as its
+    /// parser always has, so no stored YAML declares one.
+    /// </param>
+    internal static IConfigDocument CreateDocument(ConfigFormat format, string text, bool stored = false) => format switch
     {
-        ConfigFormat.Json => new JsonConfigDocument(text),
+        ConfigFormat.Json => new JsonConfigDocument(text, stored),
         ConfigFormat.Yaml => new YamlConfigDocument(text),
         _ => throw new ImmichFrameException($"There is no settings-file document for {format}.")
     };
@@ -211,10 +265,7 @@ public class ConfigLoader(ILogger<ConfigLoader> _logger)
             if (File.Exists(configPath))
             {
                 var yml = File.ReadAllText(configPath);
-                var deserializer = new DeserializerBuilder()
-                    .IgnoreUnmatchedProperties()
-                    .Build();
-                return deserializer.Deserialize<T>(yml) ?? throw new FileLoadException("Failed to load config file", configPath);
+                return YamlConfigDocument.Deserializer.Deserialize<T>(yml) ?? throw new FileLoadException("Failed to load config file", configPath);
             }
 
             throw new FileNotFoundException(configPath);

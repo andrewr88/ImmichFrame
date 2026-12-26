@@ -1441,6 +1441,99 @@ public class AdminConfigControllerTests
         });
     }
 
+    /// <summary>
+    /// The exact text a save stores. It is what the next start binds, and most of its spelling is
+    /// YamlDotNet's to choose - how a number, date, id or null is written, which strings get quotes -
+    /// so an upgrade of the library that changes any of it has to show up here.
+    /// <para>
+    /// Saved unedited, so it pins the reading as well: the file spells most of these values another
+    /// way. Leaving comments and settings ImmichFrame does not know behind, and putting the sections in
+    /// this order, is the save's own doing.
+    /// </para>
+    /// </summary>
+    [Test]
+    public async Task SaveConfig_YamlInstallation_StoresExactlyThisText()
+    {
+        // Arrange
+        WriteSettings("Settings.yml", """
+            # Written by hand
+            Profiles:
+              kitchen:
+                General:
+                  AuthenticationSecret: ~
+                  Interval: 10
+            Accounts:
+            - ImmichServerUrl: "http://mock-immich-server.com" # the only one
+              ApiKey: '0123456789'
+              NotASetting: 1
+              ShowVideos: yes
+              ImagesFromDate: 2020-01-02
+              ImagesUntilDate: '2021-03-04 05:06'
+              Albums: [5B3C7D26-1D6C-4C3E-9A3B-6F1D2E8C9A01]
+              Tags:
+              - 'null'
+              - 'true'
+              - Family/Zoë
+              - '- dash: colon'
+            NotASection:
+              Deep: [1, { a: b }]
+            General:
+              ShowClock: no
+              Interval: 1_000
+              TransitionDuration: 1.50
+              Language: 'no'
+              PrimaryColor: '#base'
+              ClockFormat: 'HH:mm'
+              PhotoDateFormat: ''
+              Webcalendars:
+              - https://calendar.example.com/c.ics?a=1&b=2
+            """);
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+
+        // Act
+        var response = await Put(client, await GetConfig(client));
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            // The interpolation only keeps the space YamlDotNet leaves after a null's key from being
+            // trimmed off the end of the line here.
+            Assert.That(StoredText(factory), Is.EqualTo($"""
+                General:
+                  ShowClock: false
+                  Interval: 1000
+                  TransitionDuration: 1.5
+                  Language: no
+                  PrimaryColor: '#base'
+                  ClockFormat: HH:mm
+                  PhotoDateFormat: ""
+                  Webcalendars:
+                  - https://calendar.example.com/c.ics?a=1&b=2
+                Accounts:
+                - ImmichServerUrl: http://mock-immich-server.com
+                  ApiKey: "0123456789"
+                  ShowVideos: true
+                  ImagesFromDate: 2020-01-02T00:00:00.0000000
+                  ImagesUntilDate: 2021-03-04T05:06:00.0000000
+                  Albums:
+                  - 5b3c7d26-1d6c-4c3e-9a3b-6f1d2e8c9a01
+                  Tags:
+                  - "null"
+                  - "true"
+                  - Family/Zoë
+                  - '- dash: colon'
+                Profiles:
+                  kitchen:
+                    General:
+                      AuthenticationSecret: {string.Empty}
+                      Interval: 10
+
+                """));
+        });
+    }
+
     [Test]
     public async Task SaveConfig_LegacySchemaFile_IsConvertedOnImportAndNeedsNoConsent()
     {
@@ -2774,6 +2867,40 @@ public class AdminConfigControllerTests
     }
 
     /// <summary>
+    /// A <c>Settings.json</c> that cannot be read, beside a <c>Settings.yml</c> that can. The
+    /// documentation has the JSON file used where there is one, so it is the one to fix: passing over
+    /// it would import the YAML file in its place, once and for good. So nothing is imported, and the
+    /// operator is told which file could not be read.
+    /// </summary>
+    [TestCase("", TestName = "Config_EmptySettingsJsonBesideAValidSettingsYml_StartsUnconfiguredNamingTheJsonFile")]
+    [TestCase("""{ "General": { "Interval": 45, } }""",
+        TestName = "Config_MalformedSettingsJsonBesideAValidSettingsYml_StartsUnconfiguredNamingTheJsonFile")]
+    public void Config_UnreadableSettingsJsonBesideAValidSettingsYml_StartsUnconfiguredNamingTheJsonFile(string json)
+    {
+        // Arrange
+        WriteSettings("Settings.json", json);
+        WriteSettings("Settings.yml", SettingsYaml);
+
+        var logs = new LogSink();
+        using var factory = CreateFactory(logs: logs);
+
+        // Act
+        var store = factory.Services.GetRequiredService<SettingsService>();
+        var accounts = factory.Services.GetRequiredService<IConfigCatalog>().Default.Accounts.ToList();
+        var warnings = logs.Entries.Where(entry => entry.Level == LogLevel.Warning).Select(entry => entry.Message).ToList();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.IsUnconfigured, Is.True, "the YAML file is not imported in the JSON file's place");
+            Assert.That(accounts, Is.Empty);
+            Assert.That(warnings, Has.Exactly(1).Matches<string>(message =>
+                    message.Contains("Starting unconfigured") && message.Contains($"'{SettingsPath("Settings.json")}'")),
+                "the operator is told which file could not be read");
+        });
+    }
+
+    /// <summary>
     /// A current-schema file that names no accounts. The import only checks that a file binds, so it
     /// is stored as it stands, and it has to run as an ImmichFrame with nothing to show yet. Bound to a
     /// null account list instead, it failed every request the host served: the frame's services are
@@ -3022,6 +3149,91 @@ public class AdminConfigControllerTests
             Assert.That(profiles, Is.Empty);
             Assert.That(critical, Has.Exactly(1).Matches<string>(message => message.Contains("'admin' is a reserved name")),
                 "the operator is told why nothing is configured");
+        });
+    }
+
+    /// <summary>
+    /// A key given twice in the JSON document the database already holds. A file declaring one is not
+    /// imported, but an import used to store it as it was, and the frame ran on the last of the two
+    /// values, which is the one the binder takes. Refused when it is read back as well, that document
+    /// was served as no configuration at all - nothing to show, and no secret asked for - and the
+    /// editor could not open it, which left nothing to put it right with.
+    /// </summary>
+    [TestCase("""
+        {
+          "General": { "AuthenticationSecret": "frame-secret", "Interval": 10, "Interval": 20 },
+          "Accounts": [{ "ImmichServerUrl": "http://mock-immich-server.com", "ApiKey": "base-api-key" }]
+        }
+        """, TestName = "Config_StoredJsonDeclaringAGeneralSettingTwice_IsServedWithTheLastValueAndOpensInTheEditor")]
+    [TestCase("""
+        {
+          "General": { "AuthenticationSecret": "frame-secret", "Interval": 20 },
+          "Accounts": [{ "ImmichServerUrl": "http://mock-immich-server.com", "ApiKey": "base-api-key" }],
+          "Notes": { "a": 1, "a": 2 }
+        }
+        """, TestName = "Config_StoredJsonDeclaringAKeyTwiceInAnUnknownSection_IsServedAndOpensInTheEditor")]
+    public async Task Config_StoredJsonDeclaringAKeyTwice_IsServedWithTheLastValueAndOpensInTheEditor(string settings)
+    {
+        // Arrange
+        StoreJson(settings);
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+
+        // Act
+        var interval = await FrameInterval(client, "/api/Config");
+        var (frame, anonymous) = await CalendarWithAndWithoutToken(client, FrameSecret);
+        var read = await Send(client, HttpMethod.Get, ConfigUrl);
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(interval, Is.EqualTo(20), "the frame runs on the last value");
+            Assert.That(RunningApiKeys(factory), Is.EqualTo(new[] { "base-api-key" }));
+            Assert.That(frame.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(anonymous.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), "and its secret still guards it");
+            Assert.That(read.StatusCode, Is.EqualTo(HttpStatusCode.OK), "the editor opens the document");
+        });
+
+        var config = await GetConfig(client);
+
+        Assert.That(config.Default.General.Interval, Is.EqualTo(20), "and shows the value the frame runs on");
+    }
+
+    /// <summary>
+    /// A save is what rids the database of such a document. It reads the stored one again, for the
+    /// secrets the editor was never given, so the ones it keeps have to be the last of the two as well:
+    /// the ones the frame is running on.
+    /// </summary>
+    [Test]
+    public async Task SaveConfig_StoredJsonDeclaringKeysTwice_KeepsTheLastValuesAndWritesEachKeyOnce()
+    {
+        // Arrange
+        StoreJson("""
+            {
+              "General": { "AuthenticationSecret": "old-secret", "AuthenticationSecret": "frame-secret", "Interval": 10, "Interval": 20 },
+              "Accounts": [{ "ImmichServerUrl": "http://mock-immich-server.com", "ApiKey": "old-api-key", "ApiKey": "base-api-key" }],
+              "Notes": { "a": 1, "a": 2 }
+            }
+            """);
+        using var factory = CreateFactory();
+        var client = factory.CreateClient();
+
+        // Act - saved unedited
+        var response = await Put(client, await GetConfig(client));
+        var stored = StoredText(factory);
+
+        // Assert
+        var expected = JsonNode.Parse("""
+            {
+              "General": { "AuthenticationSecret": "frame-secret", "Interval": 20 },
+              "Accounts": [{ "ImmichServerUrl": "http://mock-immich-server.com", "ApiKey": "base-api-key" }]
+            }
+            """);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(JsonNode.DeepEquals(JsonNode.Parse(stored), expected), Is.True, stored);
         });
     }
 
@@ -3684,6 +3896,17 @@ public class AdminConfigControllerTests
     private string SettingsPath(string name) => Path.Combine(_directory, name);
 
     private void WriteSettings(string name, string contents) => File.WriteAllText(SettingsPath(name), contents);
+
+    /// <summary>
+    /// Leaves a JSON document in the database for the next host to start on, exactly as written - past
+    /// whatever an import or a save would refuse in it.
+    /// </summary>
+    private void StoreJson(string document)
+    {
+        using var earlier = CreateFactory();
+
+        earlier.Services.GetRequiredService<SettingsService>().Save(document, ConfigFormat.Json, 0);
+    }
 
     /// <param name="immich">
     /// What the Immich servers answer. By default only the startup version check, which is all a test

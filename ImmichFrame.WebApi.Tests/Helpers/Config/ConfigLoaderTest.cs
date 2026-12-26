@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
+using ImmichFrame.Core.Exceptions;
 using ImmichFrame.Core.Interfaces;
 using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Helpers.Config;
@@ -70,6 +71,19 @@ public class ConfigLoaderTest
             double.Parse(latLong!.Split(',')[1], CultureInfo.InvariantCulture)
                 .Should().BeNegative("'{0}' is meant to be New York", latLong);
         }
+    }
+
+    /// <summary>
+    /// YamlDotNet refuses a document nested too deeply with an exception that is not one of its YAML
+    /// errors. The file cannot be read all the same, and only a <see cref="SettingsNotValidException"/>
+    /// has the admin editor say so rather than answer 500.
+    /// </summary>
+    [Test]
+    public void YamlDocumentNestedTooDeeplyIsRefusedAsUnreadable()
+    {
+        var document = new YamlConfigDocument($"Extra: {new string('[', 1000)}{new string(']', 1000)}");
+
+        Assert.That(() => document.Keys, Throws.TypeOf<SettingsNotValidException>());
     }
 
     private void VerifyConfig(IServerSettings serverSettings)

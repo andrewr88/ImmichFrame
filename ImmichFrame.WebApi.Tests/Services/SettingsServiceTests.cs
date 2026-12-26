@@ -209,6 +209,70 @@ public class SettingsServiceTests
         Assert.That(store.Read(), Is.EqualTo(new StoredSettings(Stored, ConfigFormat.Json, 1)));
     }
 
+    /// <summary>
+    /// An empty entry where an id belongs - the bare '-' left once a placeholder is deleted - has the
+    /// file refused, as an id that is not one does, and so left to be corrected and imported on a later
+    /// start. YamlDotNet's own converter reads it as null instead, which a list of ids holds as the
+    /// all-zero one: the file would be imported, once and for good, asking Immich for an album nobody
+    /// has.
+    /// </summary>
+    [TestCase("""
+        General:
+          Interval: 45
+        Accounts:
+        - ImmichServerUrl: http://mock-immich-server.com
+          ApiKey: base-api-key
+          Albums:
+          - <id>
+        """, TestName = "InitializeAsync_YamlFileWithABareDashForAnId_ImportsNothingUntilItIsCorrected")]
+    [TestCase("""
+        General:
+          Interval: 45
+        Accounts:
+        - ImmichServerUrl: http://mock-immich-server.com
+          ApiKey: base-api-key
+          ExcludedAlbums: ['<id>']
+        """, TestName = "InitializeAsync_YamlFileWithAQuotedEmptyId_ImportsNothingUntilItIsCorrected")]
+    [TestCase("""
+        General:
+          Interval: 45
+        Accounts:
+        - ImmichServerUrl: http://mock-immich-server.com
+          ApiKey: base-api-key
+        Profiles:
+          kitchen:
+            Accounts:
+            - ImmichServerUrl: http://mock-immich-server.com
+              ApiKey: base-api-key
+              People:
+              - <id>
+        """, TestName = "InitializeAsync_YamlProfileWithAnEmptyId_ImportsNothingUntilItIsCorrected")]
+    [TestCase("""
+        ImmichServerUrl: http://mock-immich-server.com
+        ApiKey: base-api-key
+        Albums:
+        - <id>
+        """, TestName = "InitializeAsync_LegacyYamlFileWithAnEmptyId_ImportsNothingUntilItIsCorrected")]
+    public async Task InitializeAsync_YamlFileWithAnEmptyId_ImportsNothingUntilItIsCorrected(string settings)
+    {
+        // Arrange
+        var file = Path.Combine(_directory, "Settings.yml");
+        File.WriteAllText(file, settings.Replace("<id>", ""));
+
+        // Act
+        var refused = await Started();
+
+        File.WriteAllText(file, settings.Replace("<id>", "5b3c7d26-1d6c-4c3e-9a3b-6f1d2e8c9a01"));
+        var corrected = await Started();
+
+        // Assert
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused.IsUnconfigured, Is.True, "the empty id has the file refused");
+            Assert.That(corrected.IsUnconfigured, Is.False, "and nothing was stored in its place");
+        });
+    }
+
     /// <summary>A store whose database has been migrated, as a process has by the time it serves anything.</summary>
     private async Task<SettingsService> Started(Action? interleaved = null, int timeoutSeconds = 30)
     {

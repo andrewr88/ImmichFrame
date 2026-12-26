@@ -408,18 +408,74 @@ public class ConfigCatalogTest
     /// A pre-'General'/'Accounts' settings file binds to an empty current-version config rather than
     /// failing, so the catalog has to reject it on shape for the V1 reader to get its turn.
     /// </summary>
-    [Test]
-    public void LegacySettingsFileStillLoadsAsASingleDefaultConfig()
+    [TestCase("Settings.json", """{ "ImmichServerUrl": "https://v1.example.com", "ApiKey": "v1-key", "Interval": 12 }""",
+        TestName = "LegacySettingsFileStillLoadsAsASingleDefaultConfig")]
+    [TestCase("Settings.yml", """
+                              ImmichServerUrl: https://v1.example.com
+                              ApiKey: v1-key
+                              Interval: 12
+                              """, TestName = "LegacyYamlFileStillLoadsAsASingleDefaultConfig")]
+    public void LegacySettingsFileStillLoadsAsASingleDefaultConfig(string fileName, string settings)
     {
-        const string settings = """{ "ImmichServerUrl": "https://v1.example.com", "ApiKey": "v1-key", "Interval": 12 }""";
-
-        InConfigDirectory("Settings.json", settings, directory =>
+        InConfigDirectory(fileName, settings, directory =>
         {
             var catalog = Served(directory);
 
             catalog.ProfileNames.Should().BeEmpty();
             catalog.Default.Accounts.Select(account => account.ImmichServerUrl).Should().Equal("https://v1.example.com");
             catalog.Default.GeneralSettings.Interval.Should().Be(12);
+        });
+    }
+
+    /// <summary>
+    /// The other side of that fallback. The v1 reader binds any mapping it is handed and skips every
+    /// key it does not know, so each file the current-schema reader refused - a value of the wrong
+    /// type, a typo, nothing ImmichFrame reads at all - came back as a v1 file: a single account with
+    /// no server and no key, which validates, because the v1 settings check nothing. Imported, it
+    /// stayed, and the file was never read again. Only a file that looks like a v1 one is handed over
+    /// now - a v1 setting at its top level, and none of the current schema's sections - and anything
+    /// else fails with the current-schema reader's own error, with nothing imported.
+    /// <para>
+    /// A v1 setting is matched as the v1 readers match it, case and all: camel case binds to nothing,
+    /// so a file spelled that way would come back as the same empty account.
+    /// </para>
+    /// </summary>
+    [TestCase("Settings.json", """{ "foo": 1 }""",
+        "*neither a 'General' nor an 'Accounts' section*", TestName = "SettingsFileOfUnknownKeysIsNotImportedAsALegacyOne")]
+    [TestCase("Settings.yml", "foo: 1",
+        "*neither a 'General' nor an 'Accounts' section*", TestName = "YamlFileOfUnknownKeysIsNotImportedAsALegacyOne")]
+    [TestCase("Settings.json", """
+                               {
+                                 "General": { "Interval": "soon" },
+                                 "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }]
+                               }
+                               """, "*$.General.Interval*", TestName = "SettingsFileWithAValueOfTheWrongTypeFailsWithThatError")]
+    [TestCase("Settings.yml", """
+                              General:
+                                Interval: soon
+                              Accounts:
+                              - ImmichServerUrl: https://base.example.com
+                                ApiKey: base-key
+                              """, "*Problem with parsing the settings: Exception during deserialization*",
+        TestName = "YamlFileWithAValueOfTheWrongTypeFailsWithThatError")]
+    [TestCase("Settings.json", """
+                               {
+                                 "ImmichServerUrl": "https://v1.example.com",
+                                 "ApiKey": "v1-key",
+                                 "Profiles": { "kitchen": { "General": { "Interval": 10 } } }
+                               }
+                               """, "*neither a 'General' nor an 'Accounts' section*",
+        TestName = "LegacySettingsFileDeclaringProfilesIsNotImportedWithoutThem")]
+    [TestCase("Settings.json", """{ "immichServerUrl": "https://v1.example.com", "apiKey": "v1-key" }""",
+        "*neither a 'General' nor an 'Accounts' section*", TestName = "LegacySettingsSpelledInCamelCaseAreNotImportedAsEmpty")]
+    public void SettingsFileThatIsNotALegacyOneIsNotImportedAsOne(string fileName, string settings, string message)
+    {
+        InConfigDirectory(fileName, settings, directory =>
+        {
+            _configLoader.Invoking(loader => loader.DescribeSource(directory))
+                .Should().Throw<ConfigSaveRefusedException>().WithMessage(message);
+
+            Served(directory).Default.Accounts.Should().BeEmpty("nothing was imported, so nothing is configured");
         });
     }
 
@@ -604,6 +660,158 @@ public class ConfigCatalogTest
             catalog.Default.Accounts.Select(account => account.ImmichServerUrl).Should().Equal("https://base.example.com");
             catalog.Default.GeneralSettings.Interval.Should().Be(12);
             catalog.ProfileNames.Should().BeEmpty();
+        });
+    }
+
+    /// <summary>
+    /// A key given twice in one object, wherever in the document it is. Nothing can say which of the
+    /// two is meant, so in a file to import or a configuration to save it is refused as invalid
+    /// settings, naming the key. <c>JsonNode.Parse</c> accepts one, on .NET 10 as before it, and the
+    /// object it builds throws an <c>ArgumentException</c> the first time it is read - which no caller
+    /// catches, so where that first read happened decided what became of the file. Through the admin
+    /// editor's read it was a 500, and the default configuration's own read bound it, quietly taking
+    /// the second value. YAML's parser already refused one; its rows keep it that way.
+    /// <para>
+    /// The document the database already holds is read with <c>stored: true</c> instead, and takes the
+    /// last value. <c>AdminConfigControllerTests</c> covers that, over the running host.
+    /// </para>
+    /// </summary>
+    [TestCase(ConfigFormat.Json, """
+                                 {
+                                   "General": { "Interval": 10 },
+                                   "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }],
+                                   "General": { "Interval": 20 },
+                                   "Profiles": { "kitchen": { "General": { "ShowClock": false } } }
+                                 }
+                                 """, "*duplicate*'General'*", TestName = "JsonKeyDeclaredTwiceAtTheTopLevelIsRefused")]
+    [TestCase(ConfigFormat.Json, """
+                                 {
+                                   "General": { "Interval": 10, "Interval": 20 },
+                                   "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }]
+                                 }
+                                 """, "*duplicate*'General.Interval'*", TestName = "JsonKeyDeclaredTwiceInGeneralIsRefused")]
+    [TestCase(ConfigFormat.Json, """
+                                 {
+                                   "General": { "Interval": 10 },
+                                   "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }],
+                                   "Profiles": { "kitchen": { "General": { "Interval": 20 }, "General": { "ShowClock": false } } }
+                                 }
+                                 """, "*duplicate*'Profiles.kitchen.General'*", TestName = "JsonKeyDeclaredTwiceInAProfileIsRefused")]
+    [TestCase(ConfigFormat.Yaml, """
+                                 General:
+                                   Interval: 10
+                                 Accounts:
+                                 - ImmichServerUrl: https://base.example.com
+                                   ApiKey: base-key
+                                 General:
+                                   Interval: 20
+                                 """, "*Duplicate key General*", TestName = "YamlKeyDeclaredTwiceAtTheTopLevelIsRefused")]
+    [TestCase(ConfigFormat.Yaml, """
+                                 General:
+                                   Interval: 10
+                                   Interval: 20
+                                 Accounts:
+                                 - ImmichServerUrl: https://base.example.com
+                                   ApiKey: base-key
+                                 """, "*Duplicate key Interval*", TestName = "YamlKeyDeclaredTwiceInGeneralIsRefused")]
+    [TestCase(ConfigFormat.Yaml, """
+                                 General:
+                                   Interval: 10
+                                 Accounts:
+                                 - ImmichServerUrl: https://base.example.com
+                                   ApiKey: base-key
+                                 Profiles:
+                                   kitchen:
+                                     General:
+                                       Interval: 20
+                                     General:
+                                       ShowClock: false
+                                 """, "*Duplicate key General*", TestName = "YamlKeyDeclaredTwiceInAProfileIsRefused")]
+    public void KeyDeclaredTwiceIsRefusedAsInvalidSettings(ConfigFormat format, string settings, string message)
+    {
+        var document = ConfigLoader.CreateDocument(format, settings);
+        var load = () => ConfigLoader.BuildCatalog(document);
+
+        load.Should().Throw<SettingsNotValidException>().WithMessage(message);
+
+        // The declared view parses the text again, so it has to refuse the key as well.
+        document.Invoking(d => d.DeclaredOverrides(null))
+            .Should().Throw<SettingsNotValidException>().WithMessage(message);
+    }
+
+    /// <summary>
+    /// The loader's half. A file declaring a key twice used to reach the v1 reader once the
+    /// current-schema reader had thrown, and that reader takes the second of two keys without a word -
+    /// so a current-schema file was imported as a single account with no server and no key. Neither
+    /// schema can tell which of the two is meant, so a file declaring one is not imported at all, in
+    /// either schema: not as a v1 file, and not as the current-schema file whose duplicate a load
+    /// happened not to read.
+    /// </summary>
+    [TestCase("Settings.json", """
+                               {
+                                 "General": { "Interval": 10 },
+                                 "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }],
+                                 "General": { "Interval": 20 },
+                                 "Profiles": { "kitchen": { "General": { "ShowClock": false } } }
+                               }
+                               """, "*duplicate*'General'*", TestName = "SettingsFileDeclaringATopLevelKeyTwiceIsNotImported")]
+    [TestCase("Settings.json", """
+                               {
+                                 "General": { "Interval": 10, "Interval": 20 },
+                                 "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }],
+                                 "Profiles": { "kitchen": { "General": { "ShowClock": false } } }
+                               }
+                               """, "*duplicate*'General.Interval'*", TestName = "SettingsFileWithProfilesDeclaringAGeneralKeyTwiceIsNotImported")]
+    [TestCase("Settings.json", """
+                               {
+                                 "General": { "Interval": 10, "Interval": 20 },
+                                 "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }]
+                               }
+                               """, "*duplicate*'General.Interval'*", TestName = "SettingsFileWithoutProfilesDeclaringAGeneralKeyTwiceIsNotImported")]
+    [TestCase("Settings.json", """
+                               {
+                                 "General": { "Interval": 10 },
+                                 "Accounts": [
+                                   { "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" },
+                                   { "ImmichServerUrl": "https://other.example.com", "ApiKey": "old-key", "ApiKey": "other-key" }
+                                 ]
+                               }
+                               """, "*duplicate*'Accounts[1].ApiKey'*", TestName = "SettingsFileDeclaringAnAccountKeyTwiceIsNotImported")]
+    [TestCase("Settings.json", """
+                               {
+                                 "General": { "Interval": 10 },
+                                 "Accounts": [{ "ImmichServerUrl": "https://base.example.com", "ApiKey": "base-key" }],
+                                 "Notes": { "a": 1, "a": 2 }
+                               }
+                               """, "*duplicate*'Notes.a'*", TestName = "SettingsFileDeclaringAKeyTwiceInAnUnknownSectionIsNotImported")]
+    [TestCase("Settings.json", """
+                               { "ImmichServerUrl": "https://v1.example.com", "ApiKey": "v1-key", "ApiKey": "other-key" }
+                               """, "*duplicate*'ApiKey'*", TestName = "LegacySettingsFileDeclaringAKeyTwiceIsNotImported")]
+    [TestCase("Settings.yml", """
+                              General:
+                                Interval: 10
+                                Interval: 20
+                              Accounts:
+                              - ImmichServerUrl: https://base.example.com
+                                ApiKey: base-key
+                              Profiles:
+                                kitchen:
+                                  General:
+                                    ShowClock: false
+                              """, "*Duplicate key Interval*", TestName = "YamlFileDeclaringAGeneralKeyTwiceIsNotImported")]
+    [TestCase("Settings.yml", """
+                              ImmichServerUrl: https://v1.example.com
+                              ApiKey: v1-key
+                              ApiKey: other-key
+                              """, "*Duplicate key ApiKey*", TestName = "LegacyYamlFileDeclaringAKeyTwiceIsNotImported")]
+    public void SettingsFileDeclaringAKeyTwiceIsNotImported(string fileName, string settings, string message)
+    {
+        InConfigDirectory(fileName, settings, directory =>
+        {
+            _configLoader.Invoking(loader => loader.DescribeSource(directory))
+                .Should().Throw<ConfigSaveRefusedException>().WithMessage(message);
+
+            Served(directory).Default.Accounts.Should().BeEmpty("nothing was imported, so nothing is configured");
         });
     }
 

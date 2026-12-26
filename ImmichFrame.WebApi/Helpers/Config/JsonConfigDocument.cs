@@ -5,12 +5,19 @@ using ImmichFrame.Core.Exceptions;
 namespace ImmichFrame.WebApi.Helpers.Config;
 
 /// <inheritdoc cref="IConfigDocument"/>
-internal sealed class JsonConfigDocument(string _json) : IConfigDocument
+/// <param name="_json">The document's text.</param>
+/// <param name="_stored">
+/// Whether this is the document the settings database already holds. A key given twice then takes its
+/// last value; anywhere else it is refused. <see cref="ToNode"/> says why.
+/// </param>
+internal sealed class JsonConfigDocument(string _json, bool _stored = false) : IConfigDocument
 {
     public IReadOnlyCollection<string> ProfileNames =>
         ProfilesOf(Parse())?.Select(profile => profile.Key).ToList() ?? [];
 
     public bool HasKey(string name) => Parse().ContainsKey(name);
+
+    public IReadOnlyCollection<string> Keys => Parse().Select(property => property.Key).ToList();
 
     public T Bind<T>(string? profileName) where T : IConfigSettable, new()
     {
@@ -74,7 +81,7 @@ internal sealed class JsonConfigDocument(string _json) : IConfigDocument
         JsonNode? root;
         try
         {
-            root = JsonNode.Parse(_json);
+            root = ToNode(JsonElement.Parse(_json), null);
         }
         catch (JsonException ex)
         {
@@ -83,6 +90,64 @@ internal sealed class JsonConfigDocument(string _json) : IConfigDocument
 
         return root as JsonObject
                ?? throw new SettingsNotValidException("The settings file must contain a JSON object at its root.");
+    }
+
+    /// <summary>
+    /// Builds the tree everything here reads, and settles a key given twice in one object, anywhere in
+    /// the document, before anything reads it.
+    /// <para>
+    /// In a file to import, or a configuration to save, it is refused, named by where it is: there is
+    /// no telling which value is meant. The stored document takes the last value instead. An import
+    /// used to store a file declaring one as it was, and the frame has run on the last value since,
+    /// which is the one the binder takes. Refused, that document would be served as no configuration
+    /// at all, with no secret to guard the frame, and the admin editor could not open it to put it
+    /// right. The editor's next save writes each key once.
+    /// </para>
+    /// <para>
+    /// <c>JsonNode.Parse</c> does neither, on .NET 10 as before it. It accepts the file, and each
+    /// object it returns builds its properties only when it is first read - which is when the second
+    /// of the two keys throws, as an <see cref="ArgumentException"/> nothing here catches. So where
+    /// that first read happened decided what became of the file: the loader's v1 fallback took it, the
+    /// admin editor's read failed with a 500, and a binder that never looked inside the object took
+    /// the second value without a word. A <see cref="JsonElement"/> keeps every property as it was
+    /// written, duplicates included, so walking one finds each of them.
+    /// </para>
+    /// <para>
+    /// Names are compared as <see cref="JsonObject"/> compares them - ordinally, once unescaped - so
+    /// 'interval' beside 'Interval' is still two keys.
+    /// </para>
+    /// </summary>
+    private JsonNode? ToNode(JsonElement element, string? path)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            var array = new JsonArray();
+            foreach (var item in element.EnumerateArray())
+            {
+                array.Add(ToNode(item, $"{path}[{array.Count}]"));
+            }
+
+            return array;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object) return JsonValue.Create(element);
+
+        var result = new JsonObject();
+        foreach (var property in element.EnumerateObject())
+        {
+            var name = path is null ? property.Name : $"{path}.{property.Name}";
+
+            if (!_stored && result.ContainsKey(property.Name))
+            {
+                throw new SettingsNotValidException(
+                    $"The settings file has a duplicate key: '{name}' is declared more than once, so there " +
+                    "is no telling which value is meant. Declare each key only once.");
+            }
+
+            result[property.Name] = ToNode(property.Value, name);
+        }
+
+        return result;
     }
 
     private static JsonObject? ProfilesOf(JsonObject root)

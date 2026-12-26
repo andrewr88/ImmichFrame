@@ -6,7 +6,6 @@ using ImmichFrame.WebApi.Helpers;
 using ImmichFrame.WebApi.Helpers.Config;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using YamlDotNet.Serialization;
 
 namespace ImmichFrame.WebApi.Services;
 
@@ -153,7 +152,7 @@ public class SettingsService(
 
         try
         {
-            document = ConfigLoader.CreateDocument(stored.Format, stored.Text);
+            document = ConfigLoader.CreateDocument(stored.Format, stored.Text, stored: true);
             catalog = ConfigLoader.BuildCatalog(document);
         }
         catch (Exception ex)
@@ -438,7 +437,7 @@ public class SettingsService(
         // Either reader answers a document holding nothing - an empty YAML file, JSON's bare null -
         // with null, and the adapter below dereferences it.
         var v1 = (format == ConfigFormat.Yaml
-                     ? new DeserializerBuilder().IgnoreUnmatchedProperties().Build().Deserialize<ServerSettingsV1>(text)
+                     ? YamlConfigDocument.Deserializer.Deserialize<ServerSettingsV1>(text)
                      : JsonSerializer.Deserialize<ServerSettingsV1>(text))
                  ?? throw new SettingsNotValidException("The settings file contained no settings.");
 

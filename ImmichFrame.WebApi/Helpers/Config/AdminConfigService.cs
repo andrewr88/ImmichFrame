@@ -252,7 +252,7 @@ public sealed class AdminConfigService(
     {
         var declaredByName = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
 
-        var document = ConfigLoader.CreateDocument(format, current);
+        var document = ConfigLoader.CreateDocument(format, current, stored: true);
 
         declaredByName[ConfigCatalog.DefaultProfileName] = document.DeclaredOverrides(null);
 
@@ -263,9 +263,9 @@ public sealed class AdminConfigService(
             // name already in it would quietly source the first one's secrets - the default
             // configuration's three general secrets and its accounts' stored keys among them - from
             // somewhere else in the file. No document that reaches here can do that today: the
-            // loader refuses both collisions, and one that trips either is read as v1 instead. The
-            // refusal is repeated here because that guarantee lives two files away, and nothing on
-            // this side would notice it being relaxed.
+            // loader refuses both collisions, and a file that trips either is not imported at all.
+            // The refusal is repeated here because that guarantee lives two files away, and nothing
+            // on this side would notice it being relaxed.
             if (!declaredByName.TryAdd(name, document.DeclaredOverrides(name)))
             {
                 throw new SettingsNotValidException(
@@ -331,7 +331,7 @@ public sealed class AdminConfigService(
             return NotFromAFile(settings.Format, version);
         }
 
-        var document = ConfigLoader.CreateDocument(settings.Format, settings.Text);
+        var document = ConfigLoader.CreateDocument(settings.Format, settings.Text, stored: true);
 
         var profiles = document.ProfileNames
             .Select(name => Entry(version, name, document.Bind<ServerSettings>(name), document.DeclaredOverrides(name)))

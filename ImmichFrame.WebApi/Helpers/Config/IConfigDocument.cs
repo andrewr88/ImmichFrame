@@ -25,6 +25,11 @@ internal interface IConfigDocument
     bool HasKey(string name);
 
     /// <summary>
+    /// Every top-level key the document declares, in the order they appear.
+    /// </summary>
+    IReadOnlyCollection<string> Keys { get; }
+
+    /// <summary>
     /// Binds the document to <typeparamref name="T"/>. A null or empty <paramref name="profileName"/>
     /// binds the base configuration; otherwise that profile is merged over the base first.
     /// </summary>

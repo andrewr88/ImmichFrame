@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using ImmichFrame.Core.Exceptions;
 using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
 
@@ -9,14 +10,23 @@ namespace ImmichFrame.WebApi.Helpers.Config;
 /// <inheritdoc cref="IConfigDocument"/>
 internal sealed class YamlConfigDocument(string _yaml) : IConfigDocument
 {
-    private static readonly IDeserializer Deserializer = new DeserializerBuilder()
+    /// <summary>
+    /// Binds a YAML settings file, whichever schema it is written in. The v1 readers share it, because
+    /// the import converts a v1 file only once the loader has read it: a file the conversion alone
+    /// refused would stop startup.
+    /// </summary>
+    internal static readonly IDeserializer Deserializer = new DeserializerBuilder()
         .IgnoreUnmatchedProperties()
+        .WithTypeConverter(new RequiredGuidConverter())
         .Build();
 
     public IReadOnlyCollection<string> ProfileNames =>
         ProfilesOf(Parse())?.Children.Keys.OfType<YamlScalarNode>().Select(key => key.Value ?? string.Empty).ToList() ?? [];
 
     public bool HasKey(string name) => TryFindChild(Parse(), name, StringComparison.Ordinal, out _, out _);
+
+    public IReadOnlyCollection<string> Keys =>
+        Parse().Children.Keys.OfType<YamlScalarNode>().Select(key => key.Value ?? string.Empty).ToList();
 
     public T Bind<T>(string? profileName) where T : IConfigSettable, new()
     {
@@ -177,8 +187,9 @@ internal sealed class YamlConfigDocument(string _yaml) : IConfigDocument
         {
             stream.Load(new StringReader(_yaml));
         }
-        catch (YamlException ex)
+        catch (Exception ex) when (ex is YamlException or InvalidOperationException)
         {
+            // InvalidOperationException is how YamlDotNet refuses a document nested too deeply.
             throw new SettingsNotValidException($"Problem with parsing the settings: {ex.Message}", ex);
         }
 
@@ -197,8 +208,8 @@ internal sealed class YamlConfigDocument(string _yaml) : IConfigDocument
 
         // Null, however it is spelled, declares no profiles - and so does a quoted empty string,
         // which was always read that way and names none either. Refusing any of them is worse than
-        // unhelpful: the refusal sends the whole file down the loader's v1 fallback, which binds a
-        // current-schema file to a single account with no server and no key.
+        // unhelpful: it refuses a perfectly good file, which the loader's v1 fallback once took in
+        // its place and bound to a single account with no server and no key.
         if (IsNull(profiles) || profiles is YamlScalarNode { Value: "" }) return null;
 
         return profiles as YamlMappingNode
@@ -266,5 +277,20 @@ internal sealed class YamlConfigDocument(string _yaml) : IConfigDocument
         key = null;
         value = null;
         return false;
+    }
+
+    /// <summary>
+    /// Refuses an empty id, as the JSON binder does. YamlDotNet's own converter reads one as null,
+    /// which a list of ids then holds as the all-zero id.
+    /// </summary>
+    private sealed class RequiredGuidConverter : IYamlTypeConverter
+    {
+        public bool Accepts(Type type) => type == typeof(Guid);
+
+        public object ReadYaml(IParser parser, Type type, ObjectDeserializer rootDeserializer) =>
+            new Guid(parser.Consume<Scalar>().Value);
+
+        public void WriteYaml(IEmitter emitter, object? value, Type type, ObjectSerializer serializer) =>
+            throw new NotSupportedException();
     }
 }
