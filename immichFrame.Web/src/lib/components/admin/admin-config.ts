@@ -1161,6 +1161,30 @@ export function problemDetail(data: unknown, fallback: string): string {
 	return fallback;
 }
 
+/**
+ * Why a save was refused, in words for the save bar.
+ *
+ * A 401 or a 403 included, which the editor's load hands to the page instead. The page's answer to
+ * either is a different view, and swapping the view unmounts the editor - which is not a
+ * navigation, so neither `beforeNavigate` nor `beforeunload` asks first, and every edit a save was
+ * meant to write went with it. Said here, the editor stays as it was, edits and all, with Save there
+ * to press again once the session is back: what the picker does with the same two answers.
+ */
+export function saveFailure(data: unknown, status: number): string {
+	if (status === 401) {
+		return 'Your admin session has expired. Sign in again in another tab, then press Save.';
+	}
+
+	if (status === 403) {
+		return (
+			'This account is no longer on the administrator allowlist, so the configuration was not ' +
+			'saved. Sign in as an administrator in another tab, then press Save.'
+		);
+	}
+
+	return problemDetail(data, `The configuration was not saved (HTTP ${status}).`);
+}
+
 export function profileNameError(name: string, existing: string[]): string | null {
 	if (!PROFILE_NAME_PATTERN.test(name)) {
 		return 'A profile name may only contain letters, digits, underscores and hyphens.';

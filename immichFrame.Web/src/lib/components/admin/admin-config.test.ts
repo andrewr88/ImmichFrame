@@ -16,6 +16,7 @@ import {
 	profileNameError,
 	removeAccount,
 	removeAccountRefusal,
+	saveFailure,
 	savedAccountHandle,
 	setAccountUse,
 	toUpdate,
@@ -832,6 +833,39 @@ describe('problemDetail', () => {
 		// controller and so carry no detail, each beside the field it names - unless that is the body
 		// as a whole; then the title; and then what the caller knows, the status.
 		expect(problemDetail(data, FALLBACK)).toBe(message);
+	});
+});
+
+describe('regression: a save refused for who is signed in', () => {
+	// A 401 or 403 from a save used to be handed to the page, whose answer to either is another view:
+	// the editor was unmounted with every unsaved edit in it, and nothing asked first, because that
+	// is not a navigation. It is said in the save bar now, as the picker says it, over edits still
+	// there to save. The component cannot be mounted here, so this is the decision that keeps them.
+	it.each<{ status: number; data: unknown; message: string }>([
+		{
+			status: 401,
+			data: { detail: 'Not shown.' },
+			message: 'Your admin session has expired. Sign in again in another tab, then press Save.'
+		},
+		{
+			status: 403,
+			data: { detail: 'Not shown.' },
+			message:
+				'This account is no longer on the administrator allowlist, so the configuration was not ' +
+				'saved. Sign in as an administrator in another tab, then press Save.'
+		},
+		{
+			status: 409,
+			data: { title: 'Conflict', detail: 'The settings have changed since they were loaded.' },
+			message: 'The settings have changed since they were loaded.'
+		},
+		{
+			status: 502,
+			data: '<html>Bad Gateway</html>',
+			message: 'The configuration was not saved (HTTP 502).'
+		}
+	])('answered with $status, says $message', ({ status, data, message }) => {
+		expect(saveFailure(data, status)).toBe(message);
 	});
 });
 

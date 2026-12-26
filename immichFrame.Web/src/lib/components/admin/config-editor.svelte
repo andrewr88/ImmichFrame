@@ -7,6 +7,7 @@
 		newProfile,
 		problemDetail,
 		profileNameError,
+		saveFailure,
 		statusOf,
 		toEditable,
 		toUpdate,
@@ -21,9 +22,15 @@
 	import EntryEditor from './entry-editor.svelte';
 
 	interface Props {
-		/** A 401 from any admin call means the session is gone; the page returns to the sign-in state. */
+		/**
+		 * A 401 reading the configuration means the session is gone; the page returns to the sign-in
+		 * state. Never raised by a save, which keeps the editor and the edits in it (`saveFailure`).
+		 */
 		onUnauthenticated: () => void;
-		/** A 403 means the session is real but the account is not on the allowlist. */
+		/**
+		 * A 403 reading the configuration means the session is real but the account is not on the
+		 * allowlist. Never raised by a save either.
+		 */
 		onForbidden: () => void;
 		/** Where the configuration was read from, for the page header. Raised on every load. */
 		onSource: (label: string) => void;
@@ -164,9 +171,6 @@
 			const response = await api.saveAdminConfig(toUpdate(config));
 			const status = statusOf(response);
 
-			if (status === 401) return onUnauthenticated();
-			if (status === 403) return onForbidden();
-
 			if (status === 200) {
 				const reloaded = toEditable(response.data);
 
@@ -184,8 +188,10 @@
 				return;
 			}
 
+			// A 401 or 403 is said here too, rather than handed to the page as `load` hands it: the
+			// page's answer is a view without the editor in it, and the edits this save was for with it.
 			saveStale = status === 409;
-			saveError = problemDetail(response.data, `The configuration was not saved (HTTP ${status}).`);
+			saveError = saveFailure(response.data, status);
 		} catch {
 			saveError = 'The configuration was not saved. Is ImmichFrame still running?';
 		} finally {
